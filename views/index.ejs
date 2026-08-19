@@ -1,0 +1,39 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+
+<main class="landing-shell">
+  <section class="hero">
+    <div class="hero-copy">
+      <p class="eyebrow">A quieter way to prepare</p>
+      <h1>Practice the answer.<br />Not the pressure.</h1>
+      <p class="hero-text">
+        InterviewRoom gives you realistic questions, simple feedback and a place to improve one answer at a time.
+      </p>
+
+      <form class="name-form" action="/profile" method="POST">
+        <label for="name">What should we call you?</label>
+        <div class="inline-form">
+          <input id="name" name="name" type="text" maxlength="40" placeholder="Your first name" required autofocus />
+          <button class="button primary" type="submit">Enter practice room</button>
+        </div>
+      </form>
+
+      <div class="micro-note">No account setup. No complicated dashboard. Just start.</div>
+    </div>
+
+    <aside class="paper-card hero-note">
+      <span class="tape"></span>
+      <p class="note-kicker">Before your next interview</p>
+      <h2>Remember this:</h2>
+      <ul class="hand-list">
+        <li>Pause before answering.</li>
+        <li>Explain your thinking.</li>
+        <li>Use examples from your work.</li>
+        <li>It is okay to say what you do not know.</li>
+      </ul>
+      <p class="scribble">clarity beats memorisation ↗</p>
+    </aside>
+  </section>
+</main>
+
+<%- include('partials/footer') %>

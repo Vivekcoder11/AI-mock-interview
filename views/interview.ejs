@@ -1,0 +1,54 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+
+<main class="interview-shell">
+  <div class="interview-topline">
+    <div>
+      <span class="status-dot"></span>
+      Practice interview · Question <%= interview.currentIndex + 1 %> of <%= interview.count %>
+    </div>
+    <form action="/interview/quit" method="POST">
+      <button class="text-button" type="submit">Leave round</button>
+    </form>
+  </div>
+
+  <div class="progress-track" aria-label="Interview progress">
+    <div class="progress-value" style="width: <%= progress %>%"></div>
+  </div>
+
+  <section class="question-layout">
+    <article class="question-card">
+      <div class="question-meta">
+        <span><%= question.category === 'behavioral' ? 'Behavioral' : 'Technical' %></span>
+        <span><%= interview.level %></span>
+      </div>
+
+      <p class="interviewer-label">Interviewer</p>
+      <h1><%= question.question %></h1>
+      <p class="interviewer-followup">Take a few seconds. Think about how you would explain this to a real person, not a textbook.</p>
+    </article>
+
+    <form class="answer-card" action="/interview/answer" method="POST" id="answerForm">
+      <div class="answer-heading">
+        <label for="answer">Your answer</label>
+        <button class="voice-button" type="button" id="voiceButton" title="Use browser speech recognition">🎙 Speak</button>
+      </div>
+
+      <% if (error) { %><div class="form-error"><%= error %></div><% } %>
+
+      <textarea id="answer" name="answer" rows="12" minlength="12" placeholder="Explain it the way you would in the interview..." required></textarea>
+
+      <div class="answer-bottom">
+        <span id="wordCount">0 words</span>
+        <button class="button primary" type="submit">
+          <%= interview.currentIndex + 1 === interview.count ? 'Finish & see report' : 'Submit & next question' %>
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <aside class="small-reminder">Not sure? Say what you know, state your assumption, and reason forward.</aside>
+</main>
+
+<script src="/js/interview.js"></script>
+<%- include('partials/footer') %>

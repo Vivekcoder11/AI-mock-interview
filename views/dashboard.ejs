@@ -1,0 +1,78 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+
+<main class="page-shell">
+  <section class="welcome-row">
+    <div>
+      <p class="eyebrow">Practice dashboard</p>
+      <h1>Good to see you, <%= userName %>.</h1>
+      <p class="muted">Pick a role, answer honestly and use the feedback to sharpen the next attempt.</p>
+    </div>
+    <a class="button primary" href="/interview/new">Start a mock interview</a>
+  </section>
+
+  <section class="stats-grid" aria-label="Practice statistics">
+    <article class="stat-card">
+      <span>Interviews</span>
+      <strong><%= stats.total %></strong>
+      <small>completed sessions</small>
+    </article>
+    <article class="stat-card">
+      <span>Average</span>
+      <strong><%= stats.average %><small>/100</small></strong>
+      <small>across all answers</small>
+    </article>
+    <article class="stat-card">
+      <span>Best</span>
+      <strong><%= stats.best %><small>/100</small></strong>
+      <small>personal high score</small>
+    </article>
+  </section>
+
+  <section class="content-grid">
+    <article class="panel">
+      <div class="panel-heading">
+        <div>
+          <p class="eyebrow">Recent practice</p>
+          <h2>Your latest interviews</h2>
+        </div>
+        <% if (interviews.length) { %><a href="/history">See all</a><% } %>
+      </div>
+
+      <% if (!interviews.length) { %>
+        <div class="empty-state">
+          <div class="empty-icon">↗</div>
+          <h3>Your first report will show up here.</h3>
+          <p>Start with five questions. It usually feels more natural after question two.</p>
+          <a href="/interview/new">Begin practice</a>
+        </div>
+      <% } else { %>
+        <div class="interview-list">
+          <% interviews.forEach((item) => { %>
+            <a class="interview-row" href="/result/<%= item.id %>">
+              <div>
+                <strong><%= item.role.replace('node', 'Node.js').replace('fullstack', 'Full Stack') %></strong>
+                <span><%= item.interviewType %> · <%= new Date(item.completedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) %></span>
+              </div>
+              <div class="score-pill <%= item.overallScore >= 70 ? 'good' : '' %>"><%= item.overallScore %></div>
+            </a>
+          <% }) %>
+        </div>
+      <% } %>
+    </article>
+
+    <aside class="panel small-panel">
+      <p class="eyebrow">One useful habit</p>
+      <h2>Answer out loud first.</h2>
+      <p>Speaking exposes gaps that silent thinking hides. Type the answer after you have tried saying it once.</p>
+      <div class="rough-rule"></div>
+      <p class="quote">“I know this” and “I can explain this” are different skills.</p>
+    </aside>
+  </section>
+
+  <form action="/profile/reset" method="POST" class="quiet-action">
+    <button class="text-button" type="submit">Use a different name</button>
+  </form>
+</main>
+
+<%- include('partials/footer') %>

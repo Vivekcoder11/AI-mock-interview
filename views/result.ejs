@@ -1,0 +1,94 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+
+<main class="page-shell report-shell">
+  <section class="report-header">
+    <div>
+      <p class="eyebrow">Interview report</p>
+      <h1><%= interview.overallScore >= 75 ? 'That was a solid round.' : interview.overallScore >= 55 ? 'Good base. Now sharpen it.' : 'Useful practice. Keep building.' %></h1>
+      <p class="muted"><%= interview.role.replace('node', 'Node.js').replace('fullstack', 'Full Stack') %> · <%= interview.level %> · <%= interview.interviewType %></p>
+    </div>
+
+    <div class="big-score">
+      <strong><%= interview.overallScore %></strong>
+      <span>/100</span>
+      <small>overall</small>
+    </div>
+  </section>
+
+  <section class="report-summary panel">
+    <h2>What this score means</h2>
+    <p>
+      <% if (interview.overallScore >= 80) { %>
+        Your answers were generally clear, relevant and well developed. Focus now on stronger examples and sharper technical depth.
+      <% } else if (interview.overallScore >= 65) { %>
+        You have a good foundation. The next improvement is making answers more structured and adding the missing technical ideas.
+      <% } else if (interview.overallScore >= 50) { %>
+        You understand parts of the material, but some answers need more depth and clearer structure before a real interview.
+      <% } else { %>
+        Treat this as a baseline. Review the missing concepts below, then repeat a shorter round on the same role.
+      <% } %>
+    </p>
+    <div class="report-actions">
+      <a class="button primary" href="/interview/new">Practice another round</a>
+      <a class="button secondary" href="/dashboard">Back to dashboard</a>
+    </div>
+  </section>
+
+  <section class="answers-section">
+    <div class="section-heading">
+      <p class="eyebrow">Answer review</p>
+      <h2>Question by question</h2>
+    </div>
+
+    <% interview.answers.forEach((item, index) => { %>
+      <details class="answer-review" <%= index === 0 ? 'open' : '' %>>
+        <summary>
+          <div>
+            <span>Question <%= index + 1 %> · <%= item.category %></span>
+            <strong><%= item.question %></strong>
+          </div>
+          <div class="score-pill <%= item.evaluation.score >= 70 ? 'good' : '' %>"><%= item.evaluation.score %></div>
+        </summary>
+
+        <div class="review-body">
+          <div class="your-answer">
+            <h3>Your answer</h3>
+            <p><%= item.answer %></p>
+          </div>
+
+          <div class="feedback-grid">
+            <div>
+              <h3>What worked</h3>
+              <% if (item.evaluation.strengths.length) { %>
+                <ul>
+                  <% item.evaluation.strengths.forEach((point) => { %><li><%= point %></li><% }) %>
+                </ul>
+              <% } else { %>
+                <p>There is room to make the next answer more complete.</p>
+              <% } %>
+            </div>
+
+            <div>
+              <h3>Improve next time</h3>
+              <ul>
+                <% item.evaluation.improvements.forEach((point) => { %><li><%= point %></li><% }) %>
+              </ul>
+            </div>
+          </div>
+
+          <% if (item.evaluation.missingKeywords.length) { %>
+            <div class="concept-strip">
+              <span>Concepts worth mentioning:</span>
+              <% item.evaluation.missingKeywords.forEach((keyword) => { %><mark><%= keyword %></mark><% }) %>
+            </div>
+          <% } %>
+
+          <div class="coach-note"><strong>Coach note:</strong> <%= item.evaluation.tip %></div>
+        </div>
+      </details>
+    <% }) %>
+  </section>
+</main>
+
+<%- include('partials/footer') %>

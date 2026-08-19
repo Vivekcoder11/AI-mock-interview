@@ -1,0 +1,74 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+
+<main class="narrow-shell">
+  <section class="setup-intro">
+    <p class="eyebrow">Set up your round</p>
+    <h1>What are you preparing for?</h1>
+    <p class="muted">Choose something close to the real interview. You can always try another round later.</p>
+  </section>
+
+  <form class="setup-card" action="/interview/start" method="POST">
+    <fieldset>
+      <legend>Role</legend>
+      <div class="choice-grid roles">
+        <label class="choice-card">
+          <input type="radio" name="role" value="fullstack" checked />
+          <span class="choice-title">Full Stack Developer</span>
+          <small>Frontend + APIs + database</small>
+        </label>
+        <label class="choice-card">
+          <input type="radio" name="role" value="node" />
+          <span class="choice-title">Node.js Developer</span>
+          <small>Node, Express, async JS</small>
+        </label>
+        <label class="choice-card">
+          <input type="radio" name="role" value="backend" />
+          <span class="choice-title">Backend Developer</span>
+          <small>APIs, databases, systems</small>
+        </label>
+        <label class="choice-card">
+          <input type="radio" name="role" value="frontend" />
+          <span class="choice-title">Frontend Developer</span>
+          <small>Browser, UI, performance</small>
+        </label>
+        <label class="choice-card">
+          <input type="radio" name="role" value="python" />
+          <span class="choice-title">Python Developer</span>
+          <small>Python fundamentals + backend</small>
+        </label>
+      </div>
+    </fieldset>
+
+    <div class="form-columns">
+      <fieldset>
+        <legend>Difficulty</legend>
+        <label class="simple-option"><input type="radio" name="level" value="fresher" checked /> Fresher</label>
+        <label class="simple-option"><input type="radio" name="level" value="intermediate" /> Intermediate</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Round type</legend>
+        <label class="simple-option"><input type="radio" name="interviewType" value="mixed" checked /> Mixed</label>
+        <label class="simple-option"><input type="radio" name="interviewType" value="technical" /> Technical only</label>
+        <label class="simple-option"><input type="radio" name="interviewType" value="behavioral" /> HR / behavioral</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Questions</legend>
+        <select name="count" aria-label="Number of questions">
+          <option value="3">3 · quick round</option>
+          <option value="5" selected>5 · standard</option>
+          <option value="7">7 · deeper practice</option>
+        </select>
+      </fieldset>
+    </div>
+
+    <div class="setup-footer">
+      <p><span>Tip:</span> Do not search for answers during the round. Use the report afterward.</p>
+      <button class="button primary" type="submit">Start interview</button>
+    </div>
+  </form>
+</main>
+
+<%- include('partials/footer') %>

@@ -1,0 +1,11 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+
+<main class="narrow-shell not-found">
+  <p class="eyebrow">404</p>
+  <h1>This page slipped out of the interview.</h1>
+  <p class="muted">The link may be old, or the practice report may not belong to this session.</p>
+  <a class="button primary" href="<%= userName ? '/dashboard' : '/' %>">Go back</a>
+</main>
+
+<%- include('partials/footer') %>

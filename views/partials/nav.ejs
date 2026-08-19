@@ -1,0 +1,15 @@
+<header class="site-header">
+  <a class="brand" href="<%= userName ? '/dashboard' : '/' %>">
+    <span class="brand-mark">IR</span>
+    <span>InterviewRoom</span>
+  </a>
+
+  <% if (userName) { %>
+    <nav class="nav-links" aria-label="Main navigation">
+      <a class="<%= currentPath === '/dashboard' ? 'active' : '' %>" href="/dashboard">Home</a>
+      <a class="<%= currentPath === '/interview/new' ? 'active' : '' %>" href="/interview/new">Practice</a>
+      <a class="<%= currentPath === '/history' ? 'active' : '' %>" href="/history">History</a>
+      <span class="hello">Hi, <%= userName %></span>
+    </nav>
+  <% } %>
+</header>

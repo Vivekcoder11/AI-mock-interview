@@ -1,0 +1,40 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+
+<main class="page-shell">
+  <section class="page-title-row">
+    <div>
+      <p class="eyebrow">Your practice log</p>
+      <h1>Interview history</h1>
+      <p class="muted">Progress is easier to notice when you can look back at the earlier rounds.</p>
+    </div>
+    <a class="button primary" href="/interview/new">New interview</a>
+  </section>
+
+  <% if (!interviews.length) { %>
+    <div class="panel empty-state wide-empty">
+      <h2>No completed interviews yet.</h2>
+      <p>Start a short round and your report will be saved here automatically.</p>
+      <a href="/interview/new">Start practicing</a>
+    </div>
+  <% } else { %>
+    <section class="history-table panel">
+      <% interviews.forEach((item) => { %>
+        <a class="history-item" href="/result/<%= item.id %>">
+          <div class="history-date">
+            <strong><%= new Date(item.completedAt).toLocaleDateString('en-IN', { day: '2-digit' }) %></strong>
+            <span><%= new Date(item.completedAt).toLocaleDateString('en-IN', { month: 'short' }) %></span>
+          </div>
+          <div class="history-main">
+            <strong><%= item.role.replace('node', 'Node.js').replace('fullstack', 'Full Stack') %></strong>
+            <span><%= item.level %> · <%= item.interviewType %> · <%= item.answers.length %> questions</span>
+          </div>
+          <div class="score-pill <%= item.overallScore >= 70 ? 'good' : '' %>"><%= item.overallScore %></div>
+          <span class="history-arrow">→</span>
+        </a>
+      <% }) %>
+    </section>
+  <% } %>
+</main>
+
+<%- include('partials/footer') %>

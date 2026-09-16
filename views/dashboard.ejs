@@ -1,78 +1,326 @@
 <%- include('partials/head') %>
 <%- include('partials/nav') %>
 
-<main class="page-shell">
-  <section class="welcome-row">
-    <div>
-      <p class="eyebrow">Practice dashboard</p>
-      <h1>Good to see you, <%= userName %>.</h1>
-      <p class="muted">Pick a role, answer honestly and use the feedback to sharpen the next attempt.</p>
-    </div>
-    <a class="button primary" href="/interview/new">Start a mock interview</a>
-  </section>
-
-  <section class="stats-grid" aria-label="Practice statistics">
-    <article class="stat-card">
-      <span>Interviews</span>
-      <strong><%= stats.total %></strong>
-      <small>completed sessions</small>
-    </article>
-    <article class="stat-card">
-      <span>Average</span>
-      <strong><%= stats.average %><small>/100</small></strong>
-      <small>across all answers</small>
-    </article>
-    <article class="stat-card">
-      <span>Best</span>
-      <strong><%= stats.best %><small>/100</small></strong>
-      <small>personal high score</small>
-    </article>
-  </section>
-
-  <section class="content-grid">
-    <article class="panel">
-      <div class="panel-heading">
-        <div>
-          <p class="eyebrow">Recent practice</p>
-          <h2>Your latest interviews</h2>
-        </div>
-        <% if (interviews.length) { %><a href="/history">See all</a><% } %>
+<main class="page-shell dashboard-container">
+  <!-- EXECUTIVE HEADER -->
+  <section class="dashboard-hero">
+    <div class="hero-text">
+      <div class="eyebrow-badge">
+        <span class="pulse-dot"></span>
+        <span>AI Mock Interview Platform · Powered by Gemini</span>
       </div>
-
-      <% if (!interviews.length) { %>
-        <div class="empty-state">
-          <div class="empty-icon">↗</div>
-          <h3>Your first report will show up here.</h3>
-          <p>Start with five questions. It usually feels more natural after question two.</p>
-          <a href="/interview/new">Begin practice</a>
-        </div>
-      <% } else { %>
-        <div class="interview-list">
-          <% interviews.forEach((item) => { %>
-            <a class="interview-row" href="/result/<%= item.id %>">
-              <div>
-                <strong><%= item.role.replace('node', 'Node.js').replace('fullstack', 'Full Stack') %></strong>
-                <span><%= item.interviewType %> · <%= new Date(item.completedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) %></span>
-              </div>
-              <div class="score-pill <%= item.overallScore >= 70 ? 'good' : '' %>"><%= item.overallScore %></div>
-            </a>
-          <% }) %>
-        </div>
-      <% } %>
-    </article>
-
-    <aside class="panel small-panel">
-      <p class="eyebrow">One useful habit</p>
-      <h2>Answer out loud first.</h2>
-      <p>Speaking exposes gaps that silent thinking hides. Type the answer after you have tried saying it once.</p>
-      <div class="rough-rule"></div>
-      <p class="quote">“I know this” and “I can explain this” are different skills.</p>
-    </aside>
+      <h1>Welcome back, <%= userName %> 👋</h1>
+      <p class="hero-desc">
+        Practice realistic technical and behavioral interviews with real-time AI scoring, 
+        speech synthesis, and rubric-driven performance diagnostics.
+      </p>
+      <div class="readiness-pill-row">
+        <span class="readiness-status">
+          <strong>Status:</strong> <%= stats.readinessLevel %>
+        </span>
+        <span class="readiness-meta">
+          🎯 <%= stats.rolesCount %> of <%= roles.length %> Tracks Practiced
+        </span>
+      </div>
+    </div>
+    <div class="hero-actions">
+      <a class="button primary hero-primary-btn" href="/interview/new">
+        <span>🚀 Start New Interview</span>
+      </a>
+      <a class="button secondary hero-video-btn" href="/interview/new?mode=video">
+        <span>🎥 Try Live Video Call</span>
+      </a>
+    </div>
   </section>
 
-  <form action="/profile/reset" method="POST" class="quiet-action">
-    <button class="text-button" type="submit">Use a different name</button>
-  </form>
+  <!-- STATS & AI READINESS METRICS -->
+  <section class="ai-metrics-grid" aria-label="Performance metrics">
+    <article class="ai-metric-card">
+      <div class="metric-top">
+        <span class="metric-label">Completed Sessions</span>
+        <span class="metric-icon">📑</span>
+      </div>
+      <div class="metric-value-row">
+        <strong class="metric-number"><%= stats.total %></strong>
+        <span class="metric-unit">rounds</span>
+      </div>
+      <p class="metric-subtext">Comprehensive AI evaluations</p>
+    </article>
+
+    <article class="ai-metric-card">
+      <div class="metric-top">
+        <span class="metric-label">Average AI Score</span>
+        <span class="metric-icon">📊</span>
+      </div>
+      <div class="metric-value-row">
+        <strong class="metric-number <%= stats.average >= 70 ? 'score-high' : stats.average >= 50 ? 'score-mid' : '' %>"><%= stats.average %></strong>
+        <span class="metric-unit">/100</span>
+      </div>
+      <div class="mini-score-bar">
+        <div class="mini-score-fill" style="width: <%= Math.min(stats.average, 100) %>%;"></div>
+      </div>
+    </article>
+
+    <article class="ai-metric-card">
+      <div class="metric-top">
+        <span class="metric-label">Personal High Score</span>
+        <span class="metric-icon">🏆</span>
+      </div>
+      <div class="metric-value-row">
+        <strong class="metric-number <%= stats.best >= 70 ? 'score-high' : stats.best >= 50 ? 'score-mid' : '' %>"><%= stats.best %></strong>
+        <span class="metric-unit">/100</span>
+      </div>
+      <p class="metric-subtext">Peak performance recorded</p>
+    </article>
+
+    <article class="ai-metric-card">
+      <div class="metric-top">
+        <span class="metric-label">AI Readiness Benchmark</span>
+        <span class="metric-icon">⚡</span>
+      </div>
+      <div class="metric-value-row">
+        <strong class="metric-number font-sm">
+          <%= stats.total === 0 ? 'Not Started' : stats.average >= 75 ? 'Tier 1 Ready' : stats.average >= 55 ? 'Progressing' : 'Baseline' %>
+        </strong>
+      </div>
+      <p class="metric-subtext"><%= stats.total === 0 ? 'Complete 1 round to establish baseline' : 'Based on Gemini rubric evaluation' %></p>
+    </article>
+  </section>
+
+  <!-- LIVE VIDEO INTERVIEW SHOWCASE BANNER -->
+  <section class="video-cta-banner">
+    <div class="video-cta-content">
+      <div class="video-call-indicator">
+        <div class="video-camera-glyph">🎥</div>
+        <span class="live-pill">LIVE AI</span>
+      </div>
+      <div class="video-cta-text">
+        <div class="video-title-row">
+          <h2>Simulate Real Video Interviews with AI Voice</h2>
+          <span class="pill-highlight">Interactive Audio</span>
+        </div>
+        <p>
+          The AI interviewer reads questions aloud via voice synthesis. Answer verbally with Speech-to-Text 
+          or type your response. Experience the pressure and pacing of a real engineering round.
+        </p>
+        <div class="video-features-chips">
+          <span class="v-feature">🗣️ Text-to-Speech AI Voice</span>
+          <span class="v-feature">🎙️ Voice Dictation Support</span>
+          <span class="v-feature">⏱️ Live Response Pacing</span>
+          <span class="v-feature">📈 Instant Multi-Rubric Report</span>
+        </div>
+      </div>
+    </div>
+    <div class="video-cta-action">
+      <a href="/interview/new?mode=video" class="button video-cta-btn">
+        Launch Live Video Call →
+      </a>
+    </div>
+  </section>
+
+  <!-- AI EVALUATION PILLARS INFO -->
+  <section class="ai-rubric-panel">
+    <div class="rubric-header">
+      <div>
+        <p class="eyebrow">Enterprise Rubric</p>
+        <h3>How Gemini AI Grades Your Responses</h3>
+      </div>
+      <span class="rubric-badge">Industry Standard 100-pt Scale</span>
+    </div>
+    <div class="rubric-grid">
+      <div class="rubric-col">
+        <div class="rubric-points">45 pts</div>
+        <h4>Technical Relevance & Depth</h4>
+        <p>Core concepts, architectural tradeoffs, internal runtime mechanics, and edge conditions.</p>
+      </div>
+      <div class="rubric-col">
+        <div class="rubric-points">25 pts</div>
+        <h4>Completeness & Coverage</h4>
+        <p>Addressing every facet of the question with concrete real-world implementation examples.</p>
+      </div>
+      <div class="rubric-col">
+        <div class="rubric-points">15 pts</div>
+        <h4>Structure & Methodology</h4>
+        <p>Logical ordering, systematic problem breakdown, and concise architectural flow.</p>
+      </div>
+      <div class="rubric-col">
+        <div class="rubric-points">15 pts</div>
+        <h4>Clarity & Articulation</h4>
+        <p>Crisp communication, professional engineering vocabulary, and elimination of ambiguities.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- FEATURED AI ROLES EXPLORER -->
+  <section class="roles-explorer-section" id="rolesExplorer">
+    <div class="section-title-row">
+      <div>
+        <p class="eyebrow">Available Disciplines</p>
+        <h2>Explore Interview Tracks (<%= roles.length %> Roles)</h2>
+        <p class="muted">Select any track to practice curated engineering questions with targeted AI scoring.</p>
+      </div>
+      <div class="section-badge-counter">
+        <span>70+ Core Questions Ready</span>
+      </div>
+    </div>
+
+    <!-- Category Filter Tabs -->
+    <div class="category-filters-scroll">
+      <div class="category-filters" role="tablist">
+        <% categories.forEach((cat, idx) => { %>
+          <button 
+            type="button" 
+            class="filter-pill <%= idx === 0 ? 'active' : '' %>" 
+            data-category="<%= cat.id %>"
+            onclick="filterRoleCards('<%= cat.id %>', this)">
+            <span><%= cat.label %></span>
+            <small class="pill-count"><%= cat.count %></small>
+          </button>
+        <% }) %>
+      </div>
+    </div>
+
+    <!-- Role Cards Grid -->
+    <div class="roles-showcase-grid" id="rolesGrid">
+      <% roles.forEach((role) => { %>
+        <article 
+          class="role-card" 
+          data-category="<%= role.categoryId %>" 
+          style="--role-accent: <%= role.color %>; --role-bg: <%= role.accentBg %>; --role-border: <%= role.borderColor %>;">
+          
+          <div class="role-card-header">
+            <div class="role-icon-box" style="background: <%= role.accentBg %>; border-color: <%= role.borderColor %>;">
+              <span class="role-emoji"><%= role.icon %></span>
+            </div>
+            <div class="role-header-meta">
+              <span class="role-category-tag"><%= role.category %></span>
+              <span class="role-badge-tag" style="color: <%= role.color %>;"><%= role.badge %></span>
+            </div>
+          </div>
+
+          <div class="role-card-body">
+            <h3 class="role-title"><%= role.title %></h3>
+            <p class="role-desc"><%= role.description %></p>
+            
+            <div class="role-skills-wrap">
+              <span class="skills-label">Core Focus:</span>
+              <div class="skills-tag-list">
+                <% role.skills.forEach((skill) => { %>
+                  <span class="skill-tag"><%= skill %></span>
+                <% }) %>
+              </div>
+            </div>
+
+            <div class="role-ai-note">
+              <span class="ai-icon">🤖</span>
+              <p><strong>AI Focus:</strong> <%= role.aiFocus %></p>
+            </div>
+          </div>
+
+          <div class="role-card-footer">
+            <a href="/interview/new?role=<%= role.id %>&mode=text" class="card-action-btn btn-text-mode" title="Start standard text round">
+              <span>📝 Written Round</span>
+            </a>
+            <a href="/interview/new?role=<%= role.id %>&mode=video" class="card-action-btn btn-video-mode" title="Start live video call round">
+              <span>🎥 Video Call</span>
+            </a>
+          </div>
+        </article>
+      <% }) %>
+    </div>
+  </section>
+
+  <!-- RECENT PRACTICE SESSIONS -->
+  <section class="recent-sessions-section">
+    <div class="section-title-row">
+      <div>
+        <p class="eyebrow">Practice History</p>
+        <h2>Recent AI Evaluation Reports</h2>
+      </div>
+      <% if (interviews.length) { %>
+        <a href="/history" class="view-all-link">View complete history (<%= stats.total %>) →</a>
+      <% } %>
+    </div>
+
+    <% if (!interviews.length) { %>
+      <div class="panel empty-state-box">
+        <div class="empty-state-icon">🎯</div>
+        <h3>No completed interviews yet</h3>
+        <p>Pick any track above or launch a live video interview to receive your first Gemini AI evaluation report.</p>
+        <div class="empty-state-actions">
+          <a class="button primary" href="/interview/new?role=fullstack&mode=video">Practice Full Stack (Live Video)</a>
+          <a class="button secondary" href="/interview/new?role=node&mode=text">Practice Node.js (Written)</a>
+        </div>
+      </div>
+    <% } else { %>
+      <div class="sessions-list">
+        <% interviews.forEach((item) => { 
+             const roleInfo = getRoleById(item.role);
+        %>
+          <div class="session-card">
+            <div class="session-role-col">
+              <div class="session-icon" style="background: <%= roleInfo.accentBg %>;">
+                <span><%= roleInfo.icon %></span>
+              </div>
+              <div class="session-role-info">
+                <strong><%= roleInfo.title %></strong>
+                <div class="session-tags">
+                  <span class="mode-chip <%= item.mode === 'video' ? 'video' : 'text' %>">
+                    <%= item.mode === 'video' ? '🎥 Live Video' : '📝 Written Round' %>
+                  </span>
+                  <span class="level-chip"><%= item.level %></span>
+                  <span class="date-chip">
+                    <%= new Date(item.completedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) %>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div class="session-meta-col">
+              <div class="session-qcount">
+                <span><%= item.answers ? item.answers.length : 5 %> questions</span>
+                <small><%= item.interviewType %></small>
+              </div>
+              
+              <div class="session-score-col">
+                <div class="session-score-pill <%= item.overallScore >= 70 ? 'score-high' : item.overallScore >= 50 ? 'score-mid' : 'score-low' %>">
+                  <strong><%= item.overallScore %></strong>
+                  <small>/100</small>
+                </div>
+              </div>
+
+              <a class="button small secondary session-report-btn" href="/result/<%= item.id %>">
+                View AI Report →
+              </a>
+            </div>
+          </div>
+        <% }) %>
+      </div>
+    <% } %>
+  </section>
 </main>
+
+<script>
+  function filterRoleCards(categoryId, buttonElement) {
+    // Update active button state
+    const allButtons = document.querySelectorAll('.filter-pill');
+    allButtons.forEach(btn => btn.classList.remove('active'));
+    if (buttonElement) {
+      buttonElement.classList.add('active');
+    }
+
+    // Filter role cards
+    const cards = document.querySelectorAll('.role-card');
+    cards.forEach(card => {
+      const cardCategory = card.getAttribute('data-category');
+      if (categoryId === 'all' || cardCategory === categoryId) {
+        card.style.display = 'flex';
+        card.style.animation = 'fadeInCard 0.25s ease-out forwards';
+      } else {
+        card.style.display = 'none';
+      }
+    });
+  }
+</script>
 
 <%- include('partials/footer') %>

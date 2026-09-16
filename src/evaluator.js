@@ -1,88 +1,79 @@
-function clamp(value, min, max) {
-  return Math.min(Math.max(value, min), max);
+const { GoogleGenAI } = require('@google/genai');
+
+let ai;
+try {
+  ai = new GoogleGenAI({});
+} catch (e) {
+  console.warn("Could not initialize GoogleGenAI. Is GEMINI_API_KEY set?");
 }
 
-function countMatchedKeywords(answer, keywords = []) {
-  const normalized = answer.toLowerCase();
-  const matched = keywords.filter((keyword) => normalized.includes(keyword.toLowerCase()));
-  return [...new Set(matched)];
+async function evaluateAnswer(question, answer) {
+  if (!process.env.GEMINI_API_KEY || !ai) {
+    console.warn("No GEMINI_API_KEY found, returning dummy evaluation.");
+    return {
+      score: 50,
+      verdict: 'Developing',
+      breakdown: { relevanceAndDepth: 20, completeness: 10, structure: 10, clarity: 10 },
+      matchedKeywords: [],
+      missingKeywords: [],
+      strengths: ['LLM evaluation disabled (No API key)'],
+      improvements: ['Add GEMINI_API_KEY to .env to enable real evaluation'],
+      tip: question.tip
+    };
+  }
+
+  const prompt = `
+You are an expert technical interviewer evaluating a candidate's answer.
+Question: "${question.question}"
+Category: "${question.category}"
+Expected Keywords/Concepts: ${question.expectedKeywords ? question.expectedKeywords.join(', ') : 'None'}
+Candidate's Answer: "${answer}"
+
+Please evaluate this answer and return a JSON object with EXACTLY this structure:
+{
+  "score": <Number 0-100>,
+  "verdict": "<String: 'Strong answer', 'Good foundation', 'Developing', or 'Needs work'>",
+  "breakdown": {
+    "relevanceAndDepth": <Number 0-45>,
+    "completeness": <Number 0-25>,
+    "structure": <Number 0-15>,
+    "clarity": <Number 0-15>
+  },
+  "matchedKeywords": [<Array of strings from expected keywords that the candidate actually used or implied>],
+  "missingKeywords": [<Array of up to 5 strings from expected keywords that the candidate missed>],
+  "strengths": [<Array of up to 2 string sentences praising what was good>],
+  "improvements": [<Array of up to 3 string sentences suggesting how to improve>]
 }
 
-function evaluateAnswer(question, answer) {
-  const clean = answer.trim();
-  const words = clean ? clean.split(/\s+/).filter(Boolean) : [];
-  const sentences = clean.split(/[.!?]+/).filter((part) => part.trim().length > 0);
-  const matchedKeywords = countMatchedKeywords(clean, question.expectedKeywords);
+Make sure the "score" is exactly the sum of the breakdown numbers.
+Ensure the response is valid JSON and nothing else.
+`;
 
-  const lengthScore = clamp(Math.round((words.length / 90) * 25), 4, 25);
-  const keywordRatio = question.expectedKeywords.length
-    ? matchedKeywords.length / question.expectedKeywords.length
-    : 0.5;
-  const technicalScore = clamp(Math.round(keywordRatio * 45), 5, 45);
+  try {
+    const response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: prompt,
+      config: {
+        responseMimeType: 'application/json',
+      }
+    });
 
-  const structureMarkers = ['first', 'then', 'because', 'for example', 'finally', 'however', 'therefore', 'in my experience'];
-  const structureHits = structureMarkers.filter((marker) => clean.toLowerCase().includes(marker)).length;
-  const structureScore = clamp(7 + structureHits * 2 + (sentences.length >= 3 ? 2 : 0), 5, 15);
-
-  let clarityScore = 8;
-  if (words.length >= 35) clarityScore += 3;
-  if (sentences.length >= 3) clarityScore += 2;
-  if (words.length > 180) clarityScore -= 3;
-  const clarity = clamp(clarityScore, 5, 15);
-
-  const total = clamp(lengthScore + technicalScore + structureScore + clarity, 0, 100);
-
-  const strengths = [];
-  const improvements = [];
-
-  if (matchedKeywords.length >= Math.ceil(question.expectedKeywords.length / 2)) {
-    strengths.push('You covered several of the important technical ideas expected for this question.');
-  } else {
-    improvements.push('Add more core technical concepts instead of staying only at a high level.');
+    const result = JSON.parse(response.text);
+    result.tip = question.tip; // Add the tip back in since the UI expects it
+    return result;
+  } catch (error) {
+    console.error('Error calling Gemini API:', error);
+    return {
+      score: 0,
+      verdict: 'Error',
+      breakdown: { relevanceAndDepth: 0, completeness: 0, structure: 0, clarity: 0 },
+      matchedKeywords: [],
+      missingKeywords: [],
+      strengths: [],
+      improvements: ['The AI evaluation service failed. Please try again later.'],
+      tip: question.tip
+    };
   }
-
-  if (words.length >= 45 && words.length <= 150) {
-    strengths.push('Your answer had a useful amount of detail without becoming too long.');
-  } else if (words.length < 35) {
-    improvements.push('Develop the answer further with reasoning, a small example, or a practical trade-off.');
-  } else if (words.length > 180) {
-    improvements.push('Make the answer more concise and lead with the main point before adding detail.');
-  }
-
-  if (structureScore >= 11) {
-    strengths.push('The answer had a clear flow, which makes it easier for an interviewer to follow.');
-  } else {
-    improvements.push('Use a simple structure: definition → how it works → example → trade-off.');
-  }
-
-  if (!clean.toLowerCase().includes('example') && !clean.toLowerCase().includes('project')) {
-    improvements.push('Where possible, connect the concept to something you built or a concrete example.');
-  }
-
-  const missingKeywords = question.expectedKeywords.filter(
-    (keyword) => !matchedKeywords.map((item) => item.toLowerCase()).includes(keyword.toLowerCase())
-  );
-
-  let verdict = 'Needs work';
-  if (total >= 80) verdict = 'Strong answer';
-  else if (total >= 65) verdict = 'Good foundation';
-  else if (total >= 50) verdict = 'Developing';
-
-  return {
-    score: total,
-    verdict,
-    breakdown: {
-      relevanceAndDepth: technicalScore,
-      completeness: lengthScore,
-      structure: structureScore,
-      clarity
-    },
-    matchedKeywords,
-    missingKeywords: missingKeywords.slice(0, 5),
-    strengths: strengths.slice(0, 2),
-    improvements: improvements.slice(0, 3),
-    tip: question.tip
-  };
 }
 
 module.exports = { evaluateAnswer };

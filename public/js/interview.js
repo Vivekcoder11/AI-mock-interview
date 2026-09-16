@@ -1,3 +1,4 @@
+// ── Word counter ──────────────────────────────────────────────────────────
 const answer = document.getElementById('answer');
 const wordCount = document.getElementById('wordCount');
 const voiceButton = document.getElementById('voiceButton');
@@ -10,6 +11,7 @@ function updateWordCount() {
 answer.addEventListener('input', updateWordCount);
 updateWordCount();
 
+// ── Speech-to-text (Mic button) ───────────────────────────────────────────
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 if (!SpeechRecognition) {

@@ -1,47 +1,48 @@
-const fs = require('fs');
-const path = require('path');
+'use strict';
 
-const filePath = path.join(__dirname, '..', 'data', 'interviews.json');
+/**
+ * src/store.js
+ * Interview persistence — MongoDB `interviews` collection.
+ * Replaces the previous flat-file JSON implementation.
+ */
 
-function ensureStore() {
-  const dir = path.dirname(filePath);
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  if (!fs.existsSync(filePath)) fs.writeFileSync(filePath, '[]', 'utf8');
-}
+const { getDB } = require('./db');
 
-function readInterviews() {
-  ensureStore();
-  try {
-    const raw = fs.readFileSync(filePath, 'utf8');
-    return JSON.parse(raw || '[]');
-  } catch (error) {
-    console.error('Could not read interview data:', error.message);
-    return [];
-  }
-}
+const COLLECTION = 'interviews';
 
-function writeInterviews(interviews) {
-  ensureStore();
-  fs.writeFileSync(filePath, JSON.stringify(interviews, null, 2), 'utf8');
-}
-
-function saveInterview(interview) {
-  const interviews = readInterviews();
-  interviews.unshift(interview);
-  writeInterviews(interviews);
+/**
+ * Persist a completed interview document.
+ * @param {object} interview  - Fully assembled interview object (with `id` and `userId`).
+ * @returns {Promise<object>} - The saved interview object.
+ */
+async function saveInterview(interview) {
+  const col = getDB().collection(COLLECTION);
+  // insertOne with _id excluded from the interview object so Mongo generates its own _id
+  await col.insertOne({ ...interview });
   return interview;
 }
 
-function findInterviewById(id) {
-  return readInterviews().find((item) => item.id === id);
+/**
+ * Retrieve a single interview by its UUID `id` field (not Mongo's _id).
+ * @param {string} id
+ * @returns {Promise<object|null>}
+ */
+async function findInterviewById(id) {
+  const col = getDB().collection(COLLECTION);
+  return col.findOne({ id }, { projection: { _id: 0 } });
 }
 
-function getInterviewsByUser(userId) {
-  return readInterviews().filter((item) => item.userId === userId);
+/**
+ * Return all interviews belonging to a user, newest first.
+ * @param {string} userId
+ * @returns {Promise<object[]>}
+ */
+async function getInterviewsByUser(userId) {
+  const col = getDB().collection(COLLECTION);
+  return col
+    .find({ userId }, { projection: { _id: 0 } })
+    .sort({ completedAt: -1 })
+    .toArray();
 }
 
-module.exports = {
-  saveInterview,
-  findInterviewById,
-  getInterviewsByUser
-};
+module.exports = { saveInterview, findInterviewById, getInterviewsByUser };

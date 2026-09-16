@@ -4,32 +4,53 @@
 <main class="page-shell">
   <section class="page-title-row">
     <div>
-      <p class="eyebrow">Your practice log</p>
-      <h1>Interview history</h1>
-      <p class="muted">Progress is easier to notice when you can look back at the earlier rounds.</p>
+      <div class="eyebrow-badge">
+        <span>Historical Records</span>
+      </div>
+      <h1>Interview Practice Log</h1>
+      <p class="muted">Review previous evaluations, identify score trends, and track your progress across different engineering disciplines.</p>
     </div>
-    <a class="button primary" href="/interview/new">New interview</a>
+    <a class="button primary" href="/interview/new">Start New Interview</a>
   </section>
 
   <% if (!interviews.length) { %>
     <div class="panel empty-state wide-empty">
-      <h2>No completed interviews yet.</h2>
-      <p>Start a short round and your report will be saved here automatically.</p>
-      <a href="/interview/new">Start practicing</a>
+      <div class="empty-state-icon">📂</div>
+      <h2>No completed interviews yet</h2>
+      <p>Start your first mock interview to generate an AI performance diagnostic report.</p>
+      <a class="button primary" href="/interview/new">Start Practicing</a>
     </div>
   <% } else { %>
     <section class="history-table panel">
-      <% interviews.forEach((item) => { %>
+      <% interviews.forEach((item) => { 
+           const roleInfo = getRoleById(item.role);
+      %>
         <a class="history-item" href="/result/<%= item.id %>">
           <div class="history-date">
-            <strong><%= new Date(item.completedAt).toLocaleDateString('en-IN', { day: '2-digit' }) %></strong>
-            <span><%= new Date(item.completedAt).toLocaleDateString('en-IN', { month: 'short' }) %></span>
+            <strong><%= new Date(item.completedAt).toLocaleDateString('en-US', { day: '2-digit' }) %></strong>
+            <span><%= new Date(item.completedAt).toLocaleDateString('en-US', { month: 'short' }) %></span>
           </div>
+          
+          <div class="history-icon" style="background: <%= roleInfo.accentBg %>;">
+            <span><%= roleInfo.icon %></span>
+          </div>
+
           <div class="history-main">
-            <strong><%= item.role.replace('node', 'Node.js').replace('fullstack', 'Full Stack') %></strong>
-            <span><%= item.level %> · <%= item.interviewType %> · <%= item.answers.length %> questions</span>
+            <div class="history-title-row">
+              <strong><%= roleInfo.title %></strong>
+              <span class="mode-chip <%= item.mode === 'video' ? 'video' : 'text' %>">
+                <%= item.mode === 'video' ? '🎥 Live Video' : '📝 Written' %>
+              </span>
+            </div>
+            <span class="history-subline">
+              <%= roleInfo.category %> · <%= item.level %> · <%= item.interviewType %> · <%= item.answers ? item.answers.length : 5 %> questions
+            </span>
           </div>
-          <div class="score-pill <%= item.overallScore >= 70 ? 'good' : '' %>"><%= item.overallScore %></div>
+
+          <div class="score-pill <%= item.overallScore >= 70 ? 'score-high' : item.overallScore >= 50 ? 'score-mid' : 'score-low' %>">
+            <%= item.overallScore %>
+          </div>
+          
           <span class="history-arrow">→</span>
         </a>
       <% }) %>

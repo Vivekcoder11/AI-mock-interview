@@ -1,74 +1,227 @@
 <%- include('partials/head') %>
 <%- include('partials/nav') %>
 
-<main class="narrow-shell">
+<main class="narrow-shell setup-page-shell">
   <section class="setup-intro">
-    <p class="eyebrow">Set up your round</p>
+    <div class="eyebrow-badge">
+      <span>AI Round Configuration</span>
+    </div>
     <h1>What are you preparing for?</h1>
-    <p class="muted">Choose something close to the real interview. You can always try another round later.</p>
+    <p class="muted">Choose your targeted role, interview mode, difficulty, and question depth. Gemini AI will adapt the technical evaluation accordingly.</p>
   </section>
 
   <form class="setup-card" action="/interview/start" method="POST">
-    <fieldset>
-      <legend>Role</legend>
-      <div class="choice-grid roles">
-        <label class="choice-card">
-          <input type="radio" name="role" value="fullstack" checked />
-          <span class="choice-title">Full Stack Developer</span>
-          <small>Frontend + APIs + database</small>
+
+    <!-- INTERVIEW MODE -->
+    <fieldset class="setup-fieldset">
+      <legend>1. Interview Mode</legend>
+      <div class="mode-grid">
+        <label class="mode-card <%= selectedMode === 'text' ? 'selected' : '' %>">
+          <input type="radio" name="mode" value="text" <%= selectedMode === 'text' ? 'checked' : '' %> />
+          <div class="mode-icon">📝</div>
+          <div class="mode-meta">
+            <span class="mode-title">Written Technical Round</span>
+            <small>Classic format — read questions on screen, type thoughtful answers at your pace.</small>
+          </div>
         </label>
-        <label class="choice-card">
-          <input type="radio" name="role" value="node" />
-          <span class="choice-title">Node.js Developer</span>
-          <small>Node, Express, async JS</small>
-        </label>
-        <label class="choice-card">
-          <input type="radio" name="role" value="backend" />
-          <span class="choice-title">Backend Developer</span>
-          <small>APIs, databases, systems</small>
-        </label>
-        <label class="choice-card">
-          <input type="radio" name="role" value="frontend" />
-          <span class="choice-title">Frontend Developer</span>
-          <small>Browser, UI, performance</small>
-        </label>
-        <label class="choice-card">
-          <input type="radio" name="role" value="python" />
-          <span class="choice-title">Python Developer</span>
-          <small>Python fundamentals + backend</small>
+        
+        <label class="mode-card mode-card-video <%= selectedMode === 'video' ? 'selected' : '' %>">
+          <input type="radio" name="mode" value="video" <%= selectedMode === 'video' ? 'checked' : '' %> />
+          <div class="mode-icon">🎥</div>
+          <div class="mode-meta">
+            <div class="mode-title-line">
+              <span class="mode-title">Live Video Call Interview</span>
+              <span class="mode-badge">LIVE AI</span>
+            </div>
+            <small>Interactive voice synthesis — AI speaks questions aloud. Answer with voice speech or typing.</small>
+          </div>
         </label>
       </div>
     </fieldset>
 
-    <div class="form-columns">
-      <fieldset>
-        <legend>Difficulty</legend>
-        <label class="simple-option"><input type="radio" name="level" value="fresher" checked /> Fresher</label>
-        <label class="simple-option"><input type="radio" name="level" value="intermediate" /> Intermediate</label>
-      </fieldset>
+    <!-- ROLES SELECTION -->
+    <fieldset class="setup-fieldset">
+      <div class="fieldset-header-row">
+        <legend>2. Select Target Engineering Track</legend>
+        <span class="roles-count-tag"><%= roles.length %> Disciplines Available</span>
+      </div>
 
-      <fieldset>
-        <legend>Round type</legend>
-        <label class="simple-option"><input type="radio" name="interviewType" value="mixed" checked /> Mixed</label>
-        <label class="simple-option"><input type="radio" name="interviewType" value="technical" /> Technical only</label>
-        <label class="simple-option"><input type="radio" name="interviewType" value="behavioral" /> HR / behavioral</label>
-      </fieldset>
+      <!-- Setup Category Filter Tabs -->
+      <div class="setup-filters-row">
+        <% categories.forEach((cat, idx) => { %>
+          <button 
+            type="button" 
+            class="setup-filter-btn <%= idx === 0 ? 'active' : '' %>" 
+            data-category="<%= cat.id %>"
+            onclick="filterSetupRoles('<%= cat.id %>', this)">
+            <%= cat.label %>
+          </button>
+        <% }) %>
+      </div>
 
-      <fieldset>
-        <legend>Questions</legend>
-        <select name="count" aria-label="Number of questions">
-          <option value="3">3 · quick round</option>
-          <option value="5" selected>5 · standard</option>
-          <option value="7">7 · deeper practice</option>
-        </select>
-      </fieldset>
-    </div>
+      <div class="setup-roles-grid" id="setupRolesGrid">
+        <% roles.forEach((r) => { 
+             const isChecked = (r.id === selectedRole);
+        %>
+          <label 
+            class="setup-role-card <%= isChecked ? 'checked-role' : '' %>" 
+            data-category="<%= r.categoryId %>"
+            style="--role-accent: <%= r.color %>; --role-bg: <%= r.accentBg %>; --role-border: <%= r.borderColor %>;">
+            <input 
+              type="radio" 
+              name="role" 
+              value="<%= r.id %>" 
+              <%= isChecked ? 'checked' : '' %> 
+              onchange="onRoleChanged(this)" />
+            
+            <div class="setup-role-header">
+              <span class="setup-role-icon"><%= r.icon %></span>
+              <span class="setup-role-category"><%= r.category %></span>
+            </div>
+            
+            <div class="setup-role-body">
+              <strong class="setup-role-title"><%= r.title %></strong>
+              <p class="setup-role-desc"><%= r.description %></p>
+              
+              <div class="setup-skills-list">
+                <% r.skills.slice(0, 3).forEach((s) => { %>
+                  <span class="setup-skill-chip"><%= s %></span>
+                <% }) %>
+              </div>
+            </div>
+            
+            <div class="setup-check-indicator">
+              <span class="check-mark">✓</span>
+            </div>
+          </label>
+        <% }) %>
+      </div>
+    </fieldset>
+
+    <!-- ROUND SPECIFICS -->
+    <fieldset class="setup-fieldset">
+      <legend>3. Round Specifics & Level</legend>
+      
+      <div class="form-columns-three">
+        <div class="option-box">
+          <span class="option-box-title">Difficulty Level</span>
+          <div class="radio-stack">
+            <label class="simple-option">
+              <input type="radio" name="level" value="fresher" checked />
+              <div>
+                <strong>Fresher / Junior</strong>
+                <small>Core concepts & syntax fundamentals</small>
+              </div>
+            </label>
+            <label class="simple-option">
+              <input type="radio" name="level" value="intermediate" />
+              <div>
+                <strong>Intermediate / Mid-Level</strong>
+                <small>Architecture, tradeoffs & edge cases</small>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div class="option-box">
+          <span class="option-box-title">Question Blend</span>
+          <div class="radio-stack">
+            <label class="simple-option">
+              <input type="radio" name="interviewType" value="mixed" checked />
+              <div>
+                <strong>Mixed Round</strong>
+                <small>65% Technical + 35% Behavioral</small>
+              </div>
+            </label>
+            <label class="simple-option">
+              <input type="radio" name="interviewType" value="technical" />
+              <div>
+                <strong>Technical Deep-Dive</strong>
+                <small>Pure engineering questions only</small>
+              </div>
+            </label>
+            <label class="simple-option">
+              <input type="radio" name="interviewType" value="behavioral" />
+              <div>
+                <strong>HR & Behavioral</strong>
+                <small>STAR method & teamwork scenarios</small>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div class="option-box">
+          <span class="option-box-title">Session Length</span>
+          <div class="select-wrapper">
+            <select name="count" aria-label="Number of questions" class="custom-select">
+              <option value="3">3 questions · Quick Drill (~10 min)</option>
+              <option value="5" selected>5 questions · Standard Round (~20 min)</option>
+              <option value="7">7 questions · Deep Assessment (~30 min)</option>
+            </select>
+          </div>
+          <p class="select-hint">AI provides per-question rubric feedback immediately after submission.</p>
+        </div>
+      </div>
+    </fieldset>
 
     <div class="setup-footer">
-      <p><span>Tip:</span> Do not search for answers during the round. Use the report afterward.</p>
-      <button class="button primary" type="submit">Start interview</button>
+      <div class="setup-tip-box">
+        <span class="tip-icon">💡</span>
+        <p><strong>Pro-Tip:</strong> Speak or write in structured points. Mention practical tradeoffs to score higher in Gemini's completeness rubric.</p>
+      </div>
+      <button class="button primary setup-submit-btn" type="submit" id="startBtn">
+        <%= selectedMode === 'video' ? '🎥 Launch Live Video Interview' : '🚀 Start Interview Session' %>
+      </button>
     </div>
   </form>
 </main>
+
+<script>
+  // Update start button text and mode card visual states based on mode
+  const modeInputs = document.querySelectorAll('input[name="mode"]');
+  const startBtn = document.getElementById('startBtn');
+  
+  modeInputs.forEach(input => {
+    input.addEventListener('change', () => {
+      document.querySelectorAll('.mode-card').forEach(card => card.classList.remove('selected'));
+      input.closest('.mode-card').classList.add('selected');
+      
+      if (input.value === 'video') {
+        startBtn.textContent = '🎥 Launch Live Video Interview';
+      } else {
+        startBtn.textContent = '🚀 Start Interview Session';
+      }
+    });
+  });
+
+  // Highlight selected role card
+  function onRoleChanged(input) {
+    document.querySelectorAll('.setup-role-card').forEach(card => {
+      card.classList.remove('checked-role');
+    });
+    if (input.checked) {
+      input.closest('.setup-role-card').classList.add('checked-role');
+    }
+  }
+
+  // Filter setup role cards by category
+  function filterSetupRoles(categoryId, buttonElement) {
+    const filterBtns = document.querySelectorAll('.setup-filter-btn');
+    filterBtns.forEach(btn => btn.classList.remove('active'));
+    if (buttonElement) {
+      buttonElement.classList.add('active');
+    }
+
+    const cards = document.querySelectorAll('.setup-role-card');
+    cards.forEach(card => {
+      const cat = card.getAttribute('data-category');
+      if (categoryId === 'all' || cat === categoryId) {
+        card.style.display = 'flex';
+      } else {
+        card.style.display = 'none';
+      }
+    });
+  }
+</script>
 
 <%- include('partials/footer') %>

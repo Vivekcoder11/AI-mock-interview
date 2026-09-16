@@ -1,0 +1,20 @@
+[
+  {
+    "id": "f2f8817b-86f3-48db-be43-fe64f17c790f",
+    "username": "vivekcoder",
+    "password": "$2b$10$QNM4mz82BeTtC5QaNp9i6ew/prl.0PRHPapm/epLXMTu2UcCcQUCO",
+    "createdAt": "2026-09-14T18:33:49.989Z"
+  },
+  {
+    "id": "5bb081c0-cc62-44ea-a536-703b3aba29b0",
+    "username": "Test User",
+    "password": "$2b$10$1NA1Kvtnj1CtSSxZNo5T3.SBwHJ/UqzAFJJFwbsqpJv9tshfxP3H2",
+    "createdAt": "2026-09-16T11:21:07.808Z"
+  },
+  {
+    "id": "846fe9ad-d19b-40ef-ac67-f9c44018172c",
+    "username": "cand_6459",
+    "password": "$2b$10$1HCJFupkJ9.gJuh4H2LXm.RZqBvq89sXPsratV/UkrwCyGOMlb1DW",
+    "createdAt": "2026-09-16T11:23:28.961Z"
+  }
+]

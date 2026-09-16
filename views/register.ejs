@@ -1,0 +1,38 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+
+<main class="auth-shell">
+  <div class="auth-card">
+    <header class="auth-header">
+      <h1>Create an account</h1>
+      <p>Start practicing for your next big interview.</p>
+    </header>
+
+    <% if (error) { %>
+      <div class="note-card note-red">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+        <%= error %>
+      </div>
+    <% } %>
+
+    <form action="/register" method="POST" class="auth-form">
+      <div class="form-group">
+        <label for="username">Username</label>
+        <input type="text" id="username" name="username" placeholder="Choose a username" required autofocus autocomplete="username" />
+      </div>
+
+      <div class="form-group">
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" placeholder="Min 6 characters" required minlength="6" autocomplete="new-password" />
+      </div>
+
+      <button type="submit" class="button primary">Register</button>
+    </form>
+
+    <div class="auth-footer">
+      Already have an account? <a href="/login">Log in here</a>
+    </div>
+  </div>
+</main>
+
+<%- include('partials/footer') %>

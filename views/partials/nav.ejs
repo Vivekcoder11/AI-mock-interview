@@ -4,12 +4,19 @@
     <span>InterviewRoom</span>
   </a>
 
-  <% if (userName) { %>
-    <nav class="nav-links" aria-label="Main navigation">
+  <nav class="nav-links" aria-label="Main navigation">
+    <% if (userName) { %>
       <a class="<%= currentPath === '/dashboard' ? 'active' : '' %>" href="/dashboard">Home</a>
       <a class="<%= currentPath === '/interview/new' ? 'active' : '' %>" href="/interview/new">Practice</a>
       <a class="<%= currentPath === '/history' ? 'active' : '' %>" href="/history">History</a>
       <span class="hello">Hi, <%= userName %></span>
-    </nav>
-  <% } %>
+      <form action="/logout" method="POST" style="display:inline;">
+        <button type="submit" class="button-link" style="background:none; border:none; cursor:pointer; font-size:inherit; color:var(--text-dim); text-decoration:underline;">Logout</button>
+      </form>
+    <% } else { %>
+      <% if (currentPath !== '/login' && currentPath !== '/register') { %>
+        <a href="/login" class="button small">Login</a>
+      <% } %>
+    <% } %>
+  </nav>
 </header>

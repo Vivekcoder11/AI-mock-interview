@@ -2,17 +2,30 @@
 <%- include('partials/nav') %>
 
 <main class="page-shell report-shell">
+  <% const roleInfo = getRoleById(interview.role); %>
   <section class="report-header">
     <div>
-      <p class="eyebrow">Interview report</p>
-      <h1><%= interview.overallScore >= 75 ? 'That was a solid round.' : interview.overallScore >= 55 ? 'Good base. Now sharpen it.' : 'Useful practice. Keep building.' %></h1>
-      <p class="muted"><%= interview.role.replace('node', 'Node.js').replace('fullstack', 'Full Stack') %> · <%= interview.level %> · <%= interview.interviewType %></p>
+      <div class="eyebrow-badge">
+        <span>AI Diagnostic Report</span>
+      </div>
+      <h1><%= interview.overallScore >= 75 ? 'Strong Performance — Interview Ready' : interview.overallScore >= 55 ? 'Good Foundation — Ready to Refine' : 'Baseline Assessment — Areas to Develop' %></h1>
+      <p class="muted">
+        <span class="report-role-badge"><%= roleInfo.icon %> <%= roleInfo.title %></span> · 
+        <span><%= roleInfo.category %></span> · 
+        <span>Level: <%= interview.level %></span> · 
+        <span><%= interview.interviewType %> round</span>
+        <% if (interview.mode === 'video') { %>
+          · <span class="mode-chip video">🎥 Live Video</span>
+        <% } else { %>
+          · <span class="mode-chip text">📝 Written Round</span>
+        <% } %>
+      </p>
     </div>
 
     <div class="big-score">
       <strong><%= interview.overallScore %></strong>
       <span>/100</span>
-      <small>overall</small>
+      <small>overall score</small>
     </div>
   </section>
 

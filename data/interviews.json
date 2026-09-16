@@ -1,1 +1,478 @@
-[]
+[
+  {
+    "id": "1ae21f58-5bb6-4cc1-9cd1-ac0026031d79",
+    "userId": "f2f8817b-86f3-48db-be43-fe64f17c790f",
+    "userName": "vivekcoder",
+    "role": "dsa",
+    "level": "intermediate",
+    "interviewType": "technical",
+    "startedAt": "2026-09-14T19:07:44.655Z",
+    "completedAt": "2026-09-14T19:08:47.192Z",
+    "overallScore": 0,
+    "answers": [
+      {
+        "questionId": "fs-6",
+        "question": "Explain the concept of CORS and when you would configure it.",
+        "category": "technical",
+        "answer": "nmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+        "evaluation": {
+          "score": 0,
+          "verdict": "Error",
+          "breakdown": {
+            "relevanceAndDepth": 0,
+            "completeness": 0,
+            "structure": 0,
+            "clarity": 0
+          },
+          "matchedKeywords": [],
+          "missingKeywords": [],
+          "strengths": [],
+          "improvements": [
+            "The AI evaluation service failed. Please try again later."
+          ],
+          "tip": "CORS is enforced by browsers to prevent malicious cross-site requests. Configure it on the server with appropriate headers."
+        }
+      },
+      {
+        "questionId": "fs-1",
+        "question": "Walk me through what happens from the moment a user enters a URL in the browser until a page is displayed.",
+        "category": "technical",
+        "answer": "nnnnnnnnnnnnnnnnnnnnnnnnnnn",
+        "evaluation": {
+          "score": 0,
+          "verdict": "Error",
+          "breakdown": {
+            "relevanceAndDepth": 0,
+            "completeness": 0,
+            "structure": 0,
+            "clarity": 0
+          },
+          "matchedKeywords": [],
+          "missingKeywords": [],
+          "strengths": [],
+          "improvements": [
+            "The AI evaluation service failed. Please try again later."
+          ],
+          "tip": "Explain it as a flow: DNS lookup, connection, HTTP request, server response, browser rendering."
+        }
+      },
+      {
+        "questionId": "dsa-4",
+        "question": "What is binary search and when can it be applied?",
+        "category": "technical",
+        "answer": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+        "evaluation": {
+          "score": 0,
+          "verdict": "Error",
+          "breakdown": {
+            "relevanceAndDepth": 0,
+            "completeness": 0,
+            "structure": 0,
+            "clarity": 0
+          },
+          "matchedKeywords": [],
+          "missingKeywords": [],
+          "strengths": [],
+          "improvements": [
+            "The AI evaluation service failed. Please try again later."
+          ],
+          "tip": "Binary search halves the search space each step (O log n), but only works on sorted arrays."
+        }
+      },
+      {
+        "questionId": "fs-2",
+        "question": "What is the difference between frontend validation and backend validation? Why do we need both?",
+        "category": "technical",
+        "answer": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+        "evaluation": {
+          "score": 0,
+          "verdict": "Error",
+          "breakdown": {
+            "relevanceAndDepth": 0,
+            "completeness": 0,
+            "structure": 0,
+            "clarity": 0
+          },
+          "matchedKeywords": [],
+          "missingKeywords": [],
+          "strengths": [],
+          "improvements": [
+            "The AI evaluation service failed. Please try again later."
+          ],
+          "tip": "Mention that frontend validation improves UX, but backend validation is the security boundary."
+        }
+      },
+      {
+        "questionId": "dsa-1",
+        "question": "What is Big O notation and why do developers use it?",
+        "category": "technical",
+        "answer": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+        "evaluation": {
+          "score": 0,
+          "verdict": "Error",
+          "breakdown": {
+            "relevanceAndDepth": 0,
+            "completeness": 0,
+            "structure": 0,
+            "clarity": 0
+          },
+          "matchedKeywords": [],
+          "missingKeywords": [],
+          "strengths": [],
+          "improvements": [
+            "The AI evaluation service failed. Please try again later."
+          ],
+          "tip": "Big O describes how an algorithm's runtime or space grows with input size. It helps compare and choose efficient solutions."
+        }
+      },
+      {
+        "questionId": "fs-4",
+        "question": "Your application feels slow after deployment. How would you find the bottleneck?",
+        "category": "technical",
+        "answer": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+        "evaluation": {
+          "score": 0,
+          "verdict": "Error",
+          "breakdown": {
+            "relevanceAndDepth": 0,
+            "completeness": 0,
+            "structure": 0,
+            "clarity": 0
+          },
+          "matchedKeywords": [],
+          "missingKeywords": [],
+          "strengths": [],
+          "improvements": [
+            "The AI evaluation service failed. Please try again later."
+          ],
+          "tip": "Separate frontend, network, API and database latency before optimizing anything."
+        }
+      },
+      {
+        "questionId": "fs-3",
+        "question": "How would you design authentication for a full-stack application?",
+        "category": "technical",
+        "answer": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+        "evaluation": {
+          "score": 0,
+          "verdict": "Error",
+          "breakdown": {
+            "relevanceAndDepth": 0,
+            "completeness": 0,
+            "structure": 0,
+            "clarity": 0
+          },
+          "matchedKeywords": [],
+          "missingKeywords": [],
+          "strengths": [],
+          "improvements": [
+            "The AI evaluation service failed. Please try again later."
+          ],
+          "tip": "Cover password hashing, login verification, session/JWT storage, protected routes and secure cookies."
+        }
+      }
+    ]
+  },
+  {
+    "id": "7769052f-a317-4312-94ef-4957f2f576b4",
+    "userId": "8efc10a9-4824-402c-81c5-6af4e3728f93",
+    "userName": "Vivek Singh Chauhan",
+    "role": "backend",
+    "level": "fresher",
+    "interviewType": "technical",
+    "startedAt": "2026-09-14T18:25:58.477Z",
+    "completedAt": "2026-09-14T18:26:42.793Z",
+    "overallScore": 0,
+    "answers": [
+      {
+        "questionId": "node-4",
+        "question": "How would you handle errors consistently in an Express application?",
+        "category": "technical",
+        "answer": "hdgkc ilu uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
+        "evaluation": {
+          "score": 0,
+          "verdict": "Error",
+          "breakdown": {
+            "relevanceAndDepth": 0,
+            "completeness": 0,
+            "structure": 0,
+            "clarity": 0
+          },
+          "matchedKeywords": [],
+          "missingKeywords": [],
+          "strengths": [],
+          "improvements": [
+            "The AI evaluation service failed. Please try again later."
+          ],
+          "tip": "Discuss centralized error middleware, correct status codes, logging and safe client messages."
+        }
+      },
+      {
+        "questionId": "be-1",
+        "question": "What makes an API RESTful?",
+        "category": "technical",
+        "answer": "lkhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+        "evaluation": {
+          "score": 0,
+          "verdict": "Error",
+          "breakdown": {
+            "relevanceAndDepth": 0,
+            "completeness": 0,
+            "structure": 0,
+            "clarity": 0
+          },
+          "matchedKeywords": [],
+          "missingKeywords": [],
+          "strengths": [],
+          "improvements": [
+            "The AI evaluation service failed. Please try again later."
+          ],
+          "tip": "Talk about resources, HTTP methods, stateless requests, URLs and status codes."
+        }
+      },
+      {
+        "questionId": "node-5",
+        "question": "When would you use async/await instead of Promise chaining?",
+        "category": "technical",
+        "answer": "jkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+        "evaluation": {
+          "score": 0,
+          "verdict": "Error",
+          "breakdown": {
+            "relevanceAndDepth": 0,
+            "completeness": 0,
+            "structure": 0,
+            "clarity": 0
+          },
+          "matchedKeywords": [],
+          "missingKeywords": [],
+          "strengths": [],
+          "improvements": [
+            "The AI evaluation service failed. Please try again later."
+          ],
+          "tip": "Compare readability and error handling; remember that async/await is built on Promises."
+        }
+      },
+      {
+        "questionId": "be-2",
+        "question": "What is the difference between SQL and NoSQL databases?",
+        "category": "technical",
+        "answer": "jkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+        "evaluation": {
+          "score": 0,
+          "verdict": "Error",
+          "breakdown": {
+            "relevanceAndDepth": 0,
+            "completeness": 0,
+            "structure": 0,
+            "clarity": 0
+          },
+          "matchedKeywords": [],
+          "missingKeywords": [],
+          "strengths": [],
+          "improvements": [
+            "The AI evaluation service failed. Please try again later."
+          ],
+          "tip": "Explain differences in data model and consistency, then give cases where each is appropriate."
+        }
+      },
+      {
+        "questionId": "be-4",
+        "question": "Explain caching and one situation where caching could create incorrect behavior.",
+        "category": "technical",
+        "answer": "jkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+        "evaluation": {
+          "score": 0,
+          "verdict": "Error",
+          "breakdown": {
+            "relevanceAndDepth": 0,
+            "completeness": 0,
+            "structure": 0,
+            "clarity": 0
+          },
+          "matchedKeywords": [],
+          "missingKeywords": [],
+          "strengths": [],
+          "improvements": [
+            "The AI evaluation service failed. Please try again later."
+          ],
+          "tip": "Mention latency benefits, TTL/invalidation, and the risk of stale data."
+        }
+      }
+    ]
+  },
+  {
+    "id": "0ee5b210-d6dd-4530-80bd-6efea7358aed",
+    "userId": "8efc10a9-4824-402c-81c5-6af4e3728f93",
+    "userName": "Vivek Singh Chauhan",
+    "role": "frontend",
+    "level": "fresher",
+    "interviewType": "mixed",
+    "startedAt": "2026-09-14T18:23:52.580Z",
+    "completedAt": "2026-09-14T18:25:20.114Z",
+    "overallScore": 0,
+    "answers": [
+      {
+        "questionId": "node-2",
+        "question": "Explain the Node.js event loop in simple terms.",
+        "category": "technical",
+        "answer": "khijkhfdsdvionlzkvdsi",
+        "evaluation": {
+          "score": 0,
+          "verdict": "Error",
+          "breakdown": {
+            "relevanceAndDepth": 0,
+            "completeness": 0,
+            "structure": 0,
+            "clarity": 0
+          },
+          "matchedKeywords": [],
+          "missingKeywords": [],
+          "strengths": [],
+          "improvements": [
+            "The AI evaluation service failed. Please try again later."
+          ],
+          "tip": "Use a simple I/O example and explain why Node can handle many waiting operations efficiently."
+        }
+      },
+      {
+        "questionId": "node-5",
+        "question": "When would you use async/await instead of Promise chaining?",
+        "category": "technical",
+        "answer": "kjefhoyfadosfnfivjnuaewnlkakhkjdlll",
+        "evaluation": {
+          "score": 0,
+          "verdict": "Error",
+          "breakdown": {
+            "relevanceAndDepth": 0,
+            "completeness": 0,
+            "structure": 0,
+            "clarity": 0
+          },
+          "matchedKeywords": [],
+          "missingKeywords": [],
+          "strengths": [],
+          "improvements": [
+            "The AI evaluation service failed. Please try again later."
+          ],
+          "tip": "Compare readability and error handling; remember that async/await is built on Promises."
+        }
+      },
+      {
+        "questionId": "fe-1",
+        "question": "What is the DOM, and how does JavaScript interact with it?",
+        "category": "technical",
+        "answer": "jdhgiof hssguyfg  raulllllbvfsbh ayufhocnl asoudfnchds",
+        "evaluation": {
+          "score": 0,
+          "verdict": "Error",
+          "breakdown": {
+            "relevanceAndDepth": 0,
+            "completeness": 0,
+            "structure": 0,
+            "clarity": 0
+          },
+          "matchedKeywords": [],
+          "missingKeywords": [],
+          "strengths": [],
+          "improvements": [
+            "The AI evaluation service failed. Please try again later."
+          ],
+          "tip": "Describe the DOM as the browser representation of the document that JavaScript can read and modify."
+        }
+      },
+      {
+        "questionId": "fs-3",
+        "question": "How would you design authentication for a full-stack application?",
+        "category": "technical",
+        "answer": "dslf zhbv husgcfnsssssf sngufffffffffffffffffffffff uvgsu l",
+        "evaluation": {
+          "score": 0,
+          "verdict": "Error",
+          "breakdown": {
+            "relevanceAndDepth": 0,
+            "completeness": 0,
+            "structure": 0,
+            "clarity": 0
+          },
+          "matchedKeywords": [],
+          "missingKeywords": [],
+          "strengths": [],
+          "improvements": [
+            "The AI evaluation service failed. Please try again later."
+          ],
+          "tip": "Cover password hashing, login verification, session/JWT storage, protected routes and secure cookies."
+        }
+      },
+      {
+        "questionId": "fe-2",
+        "question": "What is the difference between localStorage, sessionStorage and cookies?",
+        "category": "technical",
+        "answer": "kldssssssssssssssssssssssssssssssssssssssssssss",
+        "evaluation": {
+          "score": 0,
+          "verdict": "Error",
+          "breakdown": {
+            "relevanceAndDepth": 0,
+            "completeness": 0,
+            "structure": 0,
+            "clarity": 0
+          },
+          "matchedKeywords": [],
+          "missingKeywords": [],
+          "strengths": [],
+          "improvements": [
+            "The AI evaluation service failed. Please try again later."
+          ],
+          "tip": "Compare lifetime, size/use case, and whether the browser sends the data with HTTP requests."
+        }
+      },
+      {
+        "questionId": "hr-5",
+        "question": "Why should we hire you for this role as a fresher?",
+        "category": "behavioral",
+        "answer": "jkdssssssssssssssssssssssssssssssssssssssssssssv",
+        "evaluation": {
+          "score": 0,
+          "verdict": "Error",
+          "breakdown": {
+            "relevanceAndDepth": 0,
+            "completeness": 0,
+            "structure": 0,
+            "clarity": 0
+          },
+          "matchedKeywords": [],
+          "missingKeywords": [],
+          "strengths": [],
+          "improvements": [
+            "The AI evaluation service failed. Please try again later."
+          ],
+          "tip": "Avoid generic enthusiasm. Connect your skills, evidence and learning speed to the role."
+        }
+      },
+      {
+        "questionId": "hr-6",
+        "question": "Tell me about a disagreement in a team and how you handled it.",
+        "category": "behavioral",
+        "answer": "jhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhk",
+        "evaluation": {
+          "score": 0,
+          "verdict": "Error",
+          "breakdown": {
+            "relevanceAndDepth": 0,
+            "completeness": 0,
+            "structure": 0,
+            "clarity": 0
+          },
+          "matchedKeywords": [],
+          "missingKeywords": [],
+          "strengths": [],
+          "improvements": [
+            "The AI evaluation service failed. Please try again later."
+          ],
+          "tip": "Focus on how you handled the disagreement professionally, not on proving the other person wrong."
+        }
+      }
+    ]
+  }
+]

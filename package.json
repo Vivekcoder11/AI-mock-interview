@@ -4,8 +4,13 @@
   "description": "A simple human-centered mock interview platform built with Node.js, Express and EJS.",
   "main": "server.js",
   "scripts": {
-    "dev": "node --watch server.js",
-    "start": "node server.js"
+    "dev": "concurrently -n \"API,VITE\" -c \"blue,green\" \"node --watch server.js\" \"npm run dev --prefix client\"",
+    "tunnel": "npx localtunnel --port 5173",
+    "share": "concurrently -n \"API,VITE,TUNNEL\" -c \"blue,green,magenta\" \"node --watch server.js\" \"npm run dev --prefix client\" \"npx localtunnel --port 5173\"",
+    "build": "npm run build --prefix client",
+    "start": "node server.js",
+    "server": "node --watch server.js",
+    "client": "npm run dev --prefix client"
   },
   "keywords": [
     "nodejs",
@@ -19,10 +24,18 @@
   "dependencies": {
     "@google/genai": "^2.22.0",
     "bcryptjs": "^3.0.3",
+    "connect-mongo": "^6.0.0",
     "dotenv": "^16.6.1",
     "ejs": "^3.1.10",
     "express": "^4.21.1",
     "express-session": "^1.18.1",
-    "mongodb": "^7.6.0"
+    "google-auth-library": "^11.1.0",
+    "mongodb": "^7.6.0",
+    "multer": "^2.4.0",
+    "pdf-parse": "^2.4.5",
+    "socket.io": "^4.8.3"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.5"
   }
 }

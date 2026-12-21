@@ -39,6 +39,10 @@ async function connectDB() {
       { unique: true, collation: { locale: 'en', strength: 2 } }
     );
 
+    // users: lookup by googleId or email
+    await _db.collection('users').createIndex({ googleId: 1 }, { sparse: true, unique: true });
+    await _db.collection('users').createIndex({ email: 1 }, { sparse: true });
+
     // interviews: fast per-user queries + id lookup
     await _db.collection('interviews').createIndex({ userId: 1, completedAt: -1 });
     await _db.collection('interviews').createIndex({ id: 1 }, { unique: true });

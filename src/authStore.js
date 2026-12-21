@@ -71,4 +71,56 @@ async function authenticateUser(username, password) {
   return { id: user.id, username: user.username };
 }
 
-module.exports = { registerUser, authenticateUser };
+/**
+ * Find or create a user logging in via Google OAuth.
+ * @param {{ googleId: string, email: string, name: string, picture?: string }} profile
+ * @returns {Promise<{id: string, username: string, email: string, avatar?: string}>}
+ */
+async function findOrCreateGoogleUser({ googleId, email, name, picture }) {
+  const col = getDB().collection(COLLECTION);
+
+  // 1. Check if user already exists by googleId
+  let user = await col.findOne({ googleId });
+  if (user) {
+    return { id: user.id, username: user.username, email: user.email, avatar: user.avatar };
+  }
+
+  // 2. Check if user exists by email and link googleId
+  if (email) {
+    user = await col.findOne({ email: email.toLowerCase() });
+    if (user) {
+      await col.updateOne({ id: user.id }, { $set: { googleId, avatar: picture || user.avatar } });
+      return { id: user.id, username: user.username, email: user.email, avatar: picture || user.avatar };
+    }
+  }
+
+  // 3. Create a unique username derived from name or email
+  let baseUsername = (name || (email ? email.split('@')[0] : 'candidate'))
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+  if (!baseUsername) baseUsername = 'candidate';
+
+  let candidateUsername = baseUsername;
+  let counter = 1;
+  while (await col.findOne({ username: candidateUsername }, { collation: { locale: 'en', strength: 2 }, projection: { _id: 1 } })) {
+    candidateUsername = `${baseUsername}${Math.floor(100 + Math.random() * 900)}`;
+    counter++;
+    if (counter > 10) candidateUsername = `${baseUsername}_${crypto.randomBytes(3).toString('hex')}`;
+  }
+
+  const newUser = {
+    id: crypto.randomUUID(),
+    username: candidateUsername,
+    email: email ? email.toLowerCase() : null,
+    googleId,
+    avatar: picture || null,
+    authProvider: 'google',
+    createdAt: new Date().toISOString()
+  };
+
+  await col.insertOne({ ...newUser });
+  return { id: newUser.id, username: newUser.username, email: newUser.email, avatar: newUser.avatar };
+}
+
+module.exports = { registerUser, authenticateUser, findOrCreateGoogleUser };
+

@@ -1,6 +1,6 @@
 'use strict';
 
-const { getGeminiClient, classifyGeminiError, AiServiceError } = require('./geminiClient');
+const { getGeminiClient, getGeminiModel, classifyGeminiError, AiServiceError } = require('./geminiClient');
 
 const ALLOWED_VERDICTS = ['Strong answer', 'Good foundation', 'Developing', 'Needs work'];
 
@@ -58,7 +58,7 @@ Ensure the response is valid JSON and nothing else.
   let responseText;
   try {
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: getGeminiModel(),
       contents: prompt,
       config: {
         responseMimeType: 'application/json'

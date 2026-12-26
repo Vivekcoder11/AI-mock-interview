@@ -40,6 +40,12 @@ function isGeminiConfigured() {
   return apiKey.length >= 20;
 }
 
+const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+
+function getGeminiModel() {
+  return String(process.env.GEMINI_MODEL || '').trim() || DEFAULT_GEMINI_MODEL;
+}
+
 function getGeminiClient() {
   if (!isGeminiConfigured()) {
     throw new AiServiceError(
@@ -85,7 +91,12 @@ function classifyGeminiError(error, actionLabel = 'AI request') {
     );
   }
 
-  if (httpStatus === 404 || rawMsg.includes('not_found') || rawMsg.includes('model')) {
+  if (
+    httpStatus === 404 ||
+    rawMsg.includes('not_found') ||
+    rawMsg.includes('is not found') ||
+    rawMsg.includes('no longer available')
+  ) {
     return new AiServiceError(
       `The configured Gemini model was unavailable during ${actionLabel} (HTTP ${httpStatus || 404}). Verify model availability for your API key.`,
       { statusCode: 502, code: 'GEMINI_MODEL_NOT_FOUND', cause: error }
@@ -115,6 +126,8 @@ function classifyGeminiError(error, actionLabel = 'AI request') {
 
 module.exports = {
   AiServiceError,
+  DEFAULT_GEMINI_MODEL,
+  getGeminiModel,
   isGeminiConfigured,
   getGeminiClient,
   classifyGeminiError

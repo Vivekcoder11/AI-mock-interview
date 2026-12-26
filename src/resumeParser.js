@@ -3,18 +3,37 @@
 /**
  * src/resumeParser.js
  * Extracts raw textual content from uploaded PDF buffers or plain text resumes.
+ * Lazily loads pdf-parse at call time so serverless cold starts on Linux
+ * do not fail initializing PDF.js / canvas globals on unrelated API routes.
  */
 
-const pdfModule = require('pdf-parse');
+let _cachedPdfModule = null;
+
+function loadPdfModule() {
+  if (!_cachedPdfModule) {
+    _cachedPdfModule = require('pdf-parse');
+  }
+  return _cachedPdfModule;
+}
+
+function loadCanvasFactory() {
+  try {
+    const workerModule = require('pdf-parse/worker');
+    return workerModule?.CanvasFactory || null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Parse an uploaded PDF buffer into plain text.
  * Compatible with both pdf-parse v2 (PDFParse class) and v1 (function).
- * @param {Buffer} buffer 
+ * @param {Buffer} buffer
  * @returns {Promise<string>}
  */
 async function extractTextFromPDF(buffer) {
   try {
+    const pdfModule = loadPdfModule();
     let rawText = '';
 
     if (typeof pdfModule === 'function') {
@@ -22,8 +41,13 @@ async function extractTextFromPDF(buffer) {
       const data = await pdfModule(buffer);
       rawText = data?.text || '';
     } else if (pdfModule && typeof pdfModule.PDFParse === 'function') {
-      // pdf-parse v2 compatibility
-      const parser = new pdfModule.PDFParse({ data: buffer });
+      // pdf-parse v2 compatibility (with optional CanvasFactory for Vercel Linux)
+      const options = { data: new Uint8Array(buffer) };
+      const CanvasFactory = loadCanvasFactory();
+      if (CanvasFactory) {
+        options.CanvasFactory = CanvasFactory;
+      }
+      const parser = new pdfModule.PDFParse(options);
       try {
         const result = await parser.getText();
         rawText = result?.text || '';
@@ -57,4 +81,3 @@ async function extractTextFromPDF(buffer) {
 }
 
 module.exports = { extractTextFromPDF };
-

@@ -10,7 +10,6 @@ const fs      = require('fs');
 const crypto  = require('crypto');
 const http    = require('http');
 
-const { Server }                                      = require('socket.io');
 const { MongoStore }                                  = require('connect-mongo');
 const { OAuth2Client }                                = require('google-auth-library');
 const multer                                          = require('multer');
@@ -780,6 +779,7 @@ app.use((err, req, res, _next) => {
 
 // ── Standalone HTTP Server + Socket.io Peer Signaling ───────────────────────
 function attachSocketIO(httpServer) {
+  const { Server } = require('socket.io');
   const allowedOrigins = Array.from(getAllowedOrigins());
   const io = new Server(httpServer, {
     cors: {

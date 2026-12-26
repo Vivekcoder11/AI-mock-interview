@@ -32,8 +32,13 @@ export default function ResumeInterviewPage() {
   };
 
   const validateAndSetFile = (file) => {
-    if (file.type !== 'application/pdf' && !file.name.endsWith('.pdf')) {
+    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    if (!isPdf) {
       setError('Please upload a PDF file (.pdf).');
+      return;
+    }
+    if (file.size === 0) {
+      setError('The selected PDF file is empty. Please choose another PDF or paste your resume text.');
       return;
     }
     if (file.size > 10 * 1024 * 1024) {
@@ -69,8 +74,9 @@ export default function ResumeInterviewPage() {
     formData.append('count', questionCount);
     formData.append('mode', interviewMode);
 
+    let stepTimer = null;
     try {
-      setTimeout(() => {
+      stepTimer = setTimeout(() => {
         setLoadingStep('🧠 Gemini 2.5 Flash is tailoring custom project questions...');
       }, 1500);
 
@@ -80,14 +86,21 @@ export default function ResumeInterviewPage() {
         body: formData
       });
 
-      const data = await res.json();
+      const rawText = await res.text();
+      let data = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        data = {};
+      }
+
       if (!res.ok || !data.success) {
         if (res.status === 401) {
           setError('Session expired or unauthorized. Redirecting to sign in...');
           setTimeout(() => navigate('/login', { state: { from: { pathname: '/resume-interview' } } }), 1200);
           return;
         }
-        throw new Error(data.error || 'Failed to analyze resume');
+        throw new Error(data.error || `Resume analysis failed (HTTP ${res.status}). Please try again.`);
       }
 
       setLoadingStep('🚀 Entering your personalized simulation room...');
@@ -101,6 +114,8 @@ export default function ResumeInterviewPage() {
     } catch (err) {
       setError(err.message || 'An error occurred during resume analysis.');
       setLoading(false);
+    } finally {
+      if (stepTimer) clearTimeout(stepTimer);
     }
   };
 

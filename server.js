@@ -28,7 +28,7 @@ const { saveInterview, findInterviewById,
 const { registerUser, authenticateUser,
         findOrCreateGoogleUser }                      = require('./src/authStore');
 const { getAllRoles, getRoleById, getRoleCategories } = require('./src/rolesData');
-const { extractTextFromPDF }                          = require('./src/resumeParser');
+const { extractTextFromPDF, PdfParseError }             = require('./src/resumeParser');
 const { generateResumeInterview }                     = require('./src/resumeGenerator');
 
 const isVercel     = Boolean(process.env.VERCEL);
@@ -82,7 +82,18 @@ function getAllowedOrigins() {
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 } // 10MB max
+  limits: { fileSize: 10 * 1024 * 1024, files: 1 }, // 10MB max, single PDF
+  fileFilter: (_req, file, cb) => {
+    const mime = String(file.mimetype || '').toLowerCase();
+    const name = String(file.originalname || '').toLowerCase();
+    if (mime === 'application/pdf' || name.endsWith('.pdf')) {
+      return cb(null, true);
+    }
+    return cb(new PdfParseError(
+      'Only PDF files (.pdf) are supported. Please upload a PDF resume or paste your resume text.',
+      { statusCode: 415, code: 'INVALID_PDF_TYPE' }
+    ));
+  }
 });
 
 function getGoogleClient() {
@@ -594,7 +605,7 @@ app.post('/api/resume/analyze-and-start', requireAuth, upload.single('resumeFile
       count:       questions.length
     });
   } catch (error) {
-    if (error instanceof AiServiceError) {
+    if (error instanceof PdfParseError || error instanceof AiServiceError) {
       return res.status(error.statusCode).json({ error: error.message, code: error.code });
     }
     return next(error);
@@ -708,7 +719,7 @@ app.post('/api/interview/answer', requireAuth, async (req, res, next) => {
       resultId: completed.id
     });
   } catch (error) {
-    if (error instanceof AiServiceError) {
+    if (error instanceof PdfParseError || error instanceof AiServiceError) {
       return res.status(error.statusCode).json({ error: error.message, code: error.code });
     }
     return next(error);
@@ -762,6 +773,12 @@ if (!isVercel && fs.existsSync(clientDist)) {
 app.use((err, req, res, _next) => {
   if (err && err.code === 'LIMIT_FILE_SIZE') {
     return res.status(413).json({ error: 'Uploaded file exceeds the 10MB limit.', code: 'FILE_TOO_LARGE' });
+  }
+  if (err instanceof multer.MulterError) {
+    return res.status(400).json({ error: 'Invalid file upload request. Please upload a single PDF under 10MB.', code: err.code || 'UPLOAD_ERROR' });
+  }
+  if (err instanceof PdfParseError || err instanceof AiServiceError) {
+    return res.status(err.statusCode).json({ error: err.message, code: err.code });
   }
 
   const statusCode = Number.isInteger(err?.statusCode) ? err.statusCode : 500;

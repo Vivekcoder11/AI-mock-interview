@@ -6,7 +6,7 @@
  * using Google Gemini 2.5 Flash.
  */
 
-const { getGeminiClient, AiServiceError } = require('./geminiClient');
+const { getGeminiClient, classifyGeminiError, AiServiceError } = require('./geminiClient');
 
 /**
  * Analyze resume text and generate custom interview questions.
@@ -67,11 +67,9 @@ Ensure the response is valid JSON and nothing else.
     });
     responseText = response?.text;
   } catch (error) {
-    console.error('Gemini API resume generation failed:', error.message);
-    throw new AiServiceError(
-      'AI question generation failed. Verify GEMINI_API_KEY and quota, then try again.',
-      { statusCode: 502, code: 'GEMINI_REQUEST_FAILED', cause: error }
-    );
+    const classified = classifyGeminiError(error, 'resume question generation');
+    console.error(`Gemini API resume generation failed [${classified.code}] status=${error?.status || 'n/a'}`);
+    throw classified;
   }
 
   let parsed;

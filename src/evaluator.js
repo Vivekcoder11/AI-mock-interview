@@ -1,6 +1,6 @@
 'use strict';
 
-const { getGeminiClient, AiServiceError } = require('./geminiClient');
+const { getGeminiClient, classifyGeminiError, AiServiceError } = require('./geminiClient');
 
 const ALLOWED_VERDICTS = ['Strong answer', 'Good foundation', 'Developing', 'Needs work'];
 
@@ -66,11 +66,9 @@ Ensure the response is valid JSON and nothing else.
     });
     responseText = response?.text;
   } catch (error) {
-    console.error('Gemini API evaluation request failed:', error.message);
-    throw new AiServiceError(
-      'AI evaluation service failed to process your answer. Verify GEMINI_API_KEY and quota, then try again.',
-      { statusCode: 502, code: 'GEMINI_REQUEST_FAILED', cause: error }
-    );
+    const classified = classifyGeminiError(error, 'answer evaluation');
+    console.error(`Gemini API evaluation failed [${classified.code}] status=${error?.status || 'n/a'}`);
+    throw classified;
   }
 
   let parsed;

@@ -2,38 +2,134 @@
 
 /**
  * src/resumeParser.js
- * Extracts raw textual content from uploaded PDF buffers or plain text resumes.
- * Lazily loads pdf-parse at call time so serverless cold starts on Linux
- * do not fail initializing PDF.js / canvas globals on unrelated API routes.
+ * Serverless-safe PDF text extraction using pdf-parse v2 (in-memory buffers only).
+ * Configures the embedded pdf.js worker data URI so serverless runtimes do not
+ * need to resolve pdf.worker.mjs from disk.
  */
 
-let _cachedPdfModule = null;
+const MAX_PDF_BYTES = 10 * 1024 * 1024; // 10MB
+const MIN_TEXT_CHARS = 30;
 
-function loadPdfModule() {
-  if (!_cachedPdfModule) {
-    _cachedPdfModule = require('pdf-parse');
+class PdfParseError extends Error {
+  constructor(message, { statusCode = 422, code = 'PDF_PARSE_FAILED', cause = null } = {}) {
+    super(message);
+    this.name = 'PdfParseError';
+    this.statusCode = statusCode;
+    this.code = code;
+    if (cause) this.cause = cause;
   }
-  return _cachedPdfModule;
 }
 
-function loadCanvasFactory() {
-  try {
-    const workerModule = require('pdf-parse/worker');
-    return workerModule?.CanvasFactory || null;
-  } catch {
-    return null;
+let _cachedPdfModule = null;
+let _cachedCanvasFactory = null;
+let _workerInitialized = false;
+
+function initPdfRuntime() {
+  if (!_cachedPdfModule) {
+    // Load worker helper first so CanvasFactory polyfills (DOMMatrix/Path2D/ImageData)
+    // and embedded worker data URI are available before instantiating PDFParse.
+    let workerModule = null;
+    try {
+      workerModule = require('pdf-parse/worker');
+      _cachedCanvasFactory = workerModule?.CanvasFactory || null;
+    } catch (err) {
+      console.warn('pdf-parse/worker failed to load:', err?.name || 'Error');
+    }
+
+    _cachedPdfModule = require('pdf-parse');
+
+    if (!_workerInitialized && _cachedPdfModule?.PDFParse?.setWorker && workerModule?.getData) {
+      try {
+        _cachedPdfModule.PDFParse.setWorker(workerModule.getData());
+        _workerInitialized = true;
+      } catch (err) {
+        console.warn('Failed to register embedded pdf-parse worker:', err?.name || 'Error');
+      }
+    }
   }
+
+  return {
+    pdfModule: _cachedPdfModule,
+    CanvasFactory: _cachedCanvasFactory
+  };
+}
+
+function hasPdfSignature(buffer) {
+  // PDF spec allows the %PDF- header anywhere within the first 1024 bytes.
+  const head = buffer.subarray(0, Math.min(buffer.length, 1024)).toString('latin1');
+  return head.includes('%PDF-');
+}
+
+function stripPageMarkers(text) {
+  return String(text || '')
+    .replace(/^\s*--\s*\d+\s+of\s+\d+\s*--\s*$/gm, '')
+    .replace(/\r\n/g, '\n')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function classifyPdfError(error) {
+  if (error instanceof PdfParseError) return error;
+
+  const name = String(error?.name || '');
+  const message = String(error?.message || '').toLowerCase();
+
+  if (name === 'PasswordException' || message.includes('password') || message.includes('encrypted')) {
+    return new PdfParseError(
+      'This PDF is password-protected or encrypted. Please upload an unlocked PDF or paste your resume text.',
+      { statusCode: 422, code: 'PDF_ENCRYPTED', cause: error }
+    );
+  }
+
+  if (
+    name === 'InvalidPDFException' ||
+    name === 'FormatError' ||
+    message.includes('invalid pdf') ||
+    message.includes('corrupt')
+  ) {
+    return new PdfParseError(
+      'The uploaded PDF appears to be invalid or corrupted. Please re-export it as a standard PDF or paste your resume text.',
+      { statusCode: 422, code: 'PDF_INVALID', cause: error }
+    );
+  }
+
+  return new PdfParseError(
+    `Could not extract text from the uploaded PDF (${name || 'ParseError'}). Please try re-exporting it or paste your resume text instead.`,
+    { statusCode: 500, code: 'PDF_PARSE_FAILED', cause: error }
+  );
 }
 
 /**
  * Parse an uploaded PDF buffer into plain text.
- * Compatible with both pdf-parse v2 (PDFParse class) and v1 (function).
+ * Never logs or persists uploaded resume contents.
  * @param {Buffer} buffer
  * @returns {Promise<string>}
  */
 async function extractTextFromPDF(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
+    throw new PdfParseError(
+      'The uploaded PDF file is empty. Please select a valid PDF resume or paste your resume text.',
+      { statusCode: 400, code: 'PDF_EMPTY' }
+    );
+  }
+
+  if (buffer.length > MAX_PDF_BYTES) {
+    throw new PdfParseError(
+      'The uploaded PDF exceeds the 10MB file size limit.',
+      { statusCode: 413, code: 'FILE_TOO_LARGE' }
+    );
+  }
+
+  if (!hasPdfSignature(buffer)) {
+    throw new PdfParseError(
+      'The uploaded file is not a valid PDF document. Please upload a real .pdf file or paste your resume text.',
+      { statusCode: 415, code: 'INVALID_PDF_TYPE' }
+    );
+  }
+
   try {
-    const pdfModule = loadPdfModule();
+    const { pdfModule, CanvasFactory } = initPdfRuntime();
     let rawText = '';
 
     if (typeof pdfModule === 'function') {
@@ -41,9 +137,8 @@ async function extractTextFromPDF(buffer) {
       const data = await pdfModule(buffer);
       rawText = data?.text || '';
     } else if (pdfModule && typeof pdfModule.PDFParse === 'function') {
-      // pdf-parse v2 compatibility (with optional CanvasFactory for Vercel Linux)
+      // pdf-parse v2 compatibility (in-memory Uint8Array + embedded worker)
       const options = { data: new Uint8Array(buffer) };
-      const CanvasFactory = loadCanvasFactory();
       if (CanvasFactory) {
         options.CanvasFactory = CanvasFactory;
       }
@@ -61,23 +156,31 @@ async function extractTextFromPDF(buffer) {
       const data = await pdfModule.default(buffer);
       rawText = data?.text || '';
     } else {
-      throw new Error('Unsupported pdf-parse module format');
+      throw new PdfParseError(
+        'PDF parsing service is misconfigured on the server.',
+        { statusCode: 500, code: 'PDF_ENGINE_ERROR' }
+      );
     }
 
-    const cleanText = (rawText || '')
-      .replace(/\r\n/g, '\n')
-      .replace(/[ \t]+/g, ' ')
-      .trim();
+    const cleanText = stripPageMarkers(rawText);
 
-    if (!cleanText || cleanText.length < 20) {
-      throw new Error('The uploaded PDF does not contain sufficient extractable text.');
+    if (!cleanText || cleanText.length < MIN_TEXT_CHARS) {
+      throw new PdfParseError(
+        'No readable text was found in this PDF (it may be blank, scanned, or image-only). Please upload a text-based PDF or paste your resume text.',
+        { statusCode: 422, code: 'PDF_NO_TEXT' }
+      );
     }
 
     return cleanText;
   } catch (error) {
-    console.error('PDF parsing error:', error);
-    throw new Error('Failed to parse PDF document: ' + error.message);
+    const classified = classifyPdfError(error);
+    // Log only metadata (never private resume contents).
+    console.error(`PDF parsing error [${classified.code}]:`, error?.name || 'Error');
+    throw classified;
   }
 }
 
-module.exports = { extractTextFromPDF };
+module.exports = {
+  extractTextFromPDF,
+  PdfParseError
+};

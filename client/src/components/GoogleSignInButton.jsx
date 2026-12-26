@@ -5,6 +5,7 @@ export default function GoogleSignInButton({ text = 'continue_with', onError, on
   const { loginWithGoogle } = useAuth();
   const googleBtnRef = useRef(null);
   const [clientId, setClientId] = useState('');
+  const [allowDevFallback, setAllowDevFallback] = useState(false);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -15,6 +16,7 @@ export default function GoogleSignInButton({ text = 'continue_with', onError, on
         if (data.clientId) {
           setClientId(data.clientId);
         }
+        setAllowDevFallback(Boolean(data.allowDevFallback));
       })
       .catch(err => console.warn('Could not fetch google client id:', err));
   }, []);
@@ -64,8 +66,12 @@ export default function GoogleSignInButton({ text = 'continue_with', onError, on
     }
   };
 
-  // Fallback demo login when GOOGLE_CLIENT_ID is not configured in .env
+  // Fallback demo login strictly limited to local dev when GOOGLE_CLIENT_ID is not configured
   const handleFallbackClick = async () => {
+    if (!allowDevFallback) {
+      if (onError) onError('Google Sign-In is not configured on this deployment. Please use username/password or Guest mode.');
+      return;
+    }
     setLoading(true);
     try {
       // Create a standard base64 encoded JWT structure for dev environment

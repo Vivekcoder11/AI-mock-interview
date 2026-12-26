@@ -1,26 +1,32 @@
-const { GoogleGenAI } = require('@google/genai');
+'use strict';
 
-let ai;
-try {
-  ai = new GoogleGenAI({});
-} catch (e) {
-  console.warn("Could not initialize GoogleGenAI. Is GEMINI_API_KEY set?");
+const { getGeminiClient, AiServiceError } = require('./geminiClient');
+
+const ALLOWED_VERDICTS = ['Strong answer', 'Good foundation', 'Developing', 'Needs work'];
+
+function clampScore(value, max) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return 0;
+  return Math.max(0, Math.min(max, Math.round(num)));
+}
+
+function deriveVerdict(score) {
+  if (score >= 80) return 'Strong answer';
+  if (score >= 65) return 'Good foundation';
+  if (score >= 50) return 'Developing';
+  return 'Needs work';
+}
+
+function normalizeStringArray(value, limit) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((item) => String(item || '').trim())
+    .filter(Boolean)
+    .slice(0, limit);
 }
 
 async function evaluateAnswer(question, answer) {
-  if (!process.env.GEMINI_API_KEY || !ai) {
-    console.warn("No GEMINI_API_KEY found, returning dummy evaluation.");
-    return {
-      score: 50,
-      verdict: 'Developing',
-      breakdown: { relevanceAndDepth: 20, completeness: 10, structure: 10, clarity: 10 },
-      matchedKeywords: [],
-      missingKeywords: [],
-      strengths: ['LLM evaluation disabled (No API key)'],
-      improvements: ['Add GEMINI_API_KEY to .env to enable real evaluation'],
-      tip: question.tip
-    };
-  }
+  const ai = getGeminiClient();
 
   const prompt = `
 You are an expert technical interviewer evaluating a candidate's answer.
@@ -49,31 +55,68 @@ Make sure the "score" is exactly the sum of the breakdown numbers.
 Ensure the response is valid JSON and nothing else.
 `;
 
+  let responseText;
   try {
     const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash',
       contents: prompt,
       config: {
-        responseMimeType: 'application/json',
+        responseMimeType: 'application/json'
       }
     });
-
-    const result = JSON.parse(response.text);
-    result.tip = question.tip; // Add the tip back in since the UI expects it
-    return result;
+    responseText = response?.text;
   } catch (error) {
-    console.error('Error calling Gemini API:', error);
-    return {
-      score: 0,
-      verdict: 'Error',
-      breakdown: { relevanceAndDepth: 0, completeness: 0, structure: 0, clarity: 0 },
-      matchedKeywords: [],
-      missingKeywords: [],
-      strengths: [],
-      improvements: ['The AI evaluation service failed. Please try again later.'],
-      tip: question.tip
-    };
+    console.error('Gemini API evaluation request failed:', error.message);
+    throw new AiServiceError(
+      'AI evaluation service failed to process your answer. Verify GEMINI_API_KEY and quota, then try again.',
+      { statusCode: 502, code: 'GEMINI_REQUEST_FAILED', cause: error }
+    );
   }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(responseText || '');
+  } catch (error) {
+    console.error('Invalid JSON returned by Gemini evaluation:', error.message);
+    throw new AiServiceError(
+      'AI evaluation returned an invalid response format. Please try submitting your answer again.',
+      { statusCode: 502, code: 'GEMINI_INVALID_RESPONSE', cause: error }
+    );
+  }
+
+  if (!parsed || typeof parsed !== 'object' || !parsed.breakdown || typeof parsed.breakdown !== 'object') {
+    throw new AiServiceError(
+      'AI evaluation returned an incomplete rubric response. Please try again.',
+      { statusCode: 502, code: 'GEMINI_INVALID_RESPONSE' }
+    );
+  }
+
+  const breakdown = {
+    relevanceAndDepth: clampScore(parsed.breakdown.relevanceAndDepth, 45),
+    completeness: clampScore(parsed.breakdown.completeness, 25),
+    structure: clampScore(parsed.breakdown.structure, 15),
+    clarity: clampScore(parsed.breakdown.clarity, 15)
+  };
+  const score =
+    breakdown.relevanceAndDepth +
+    breakdown.completeness +
+    breakdown.structure +
+    breakdown.clarity;
+
+  const verdict = ALLOWED_VERDICTS.includes(parsed.verdict)
+    ? parsed.verdict
+    : deriveVerdict(score);
+
+  return {
+    score,
+    verdict,
+    breakdown,
+    matchedKeywords: normalizeStringArray(parsed.matchedKeywords, 15),
+    missingKeywords: normalizeStringArray(parsed.missingKeywords, 5),
+    strengths: normalizeStringArray(parsed.strengths, 2),
+    improvements: normalizeStringArray(parsed.improvements, 3),
+    tip: question.tip
+  };
 }
 
 module.exports = { evaluateAnswer };

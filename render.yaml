@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: interviewroom-signaling
+    runtime: node
+    plan: free
+    region: oregon
+    branch: main
+    buildCommand: npm install --omit=dev --no-audit --no-fund
+    startCommand: node signaling-server/index.js
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PEER_TOKEN_SECRET
+        sync: false
+      - key: ALLOWED_ORIGINS
+        value: https://ai-mock-interview-five-murex.vercel.app

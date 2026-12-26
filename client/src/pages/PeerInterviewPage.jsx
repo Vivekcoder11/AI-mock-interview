@@ -1,49 +1,58 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { io } from 'socket.io-client';
 import { useAuth } from '../context/AuthContext';
 import ThemeToggle from '../components/ThemeToggle';
-import { CameraIcon, CameraOffIcon, MicIcon, MicOffIcon, PhoneOffIcon } from '../components/Icons';
+import {
+  CameraIcon,
+  CameraOffIcon,
+  MicIcon,
+  MicOffIcon,
+  PhoneOffIcon,
+  ScreenShareIcon
+} from '../components/Icons';
 
-const ICE_SERVERS = {
-  iceServers: [
-    { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' },
-    { urls: 'stun:stun2.l.google.com:19302' },
-    { urls: 'stun:stun3.l.google.com:19302' },
-    { urls: 'stun:stun4.l.google.com:19302' }
-  ]
-};
+const DEFAULT_ICE_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun2.l.google.com:19302' }
+];
 
 export default function PeerInterviewPage() {
   const { user } = useAuth();
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Lobby vs In-Room state
   const [inRoom, setInRoom] = useState(false);
-  const [roomCode, setRoomCode] = useState(searchParams.get('room') || '');
-  const [role, setRole] = useState('interviewer'); // 'interviewer' | 'candidate'
+  const [roomCode, setRoomCode] = useState((searchParams.get('room') || '').toUpperCase());
+  const [role, setRole] = useState(searchParams.get('room') ? 'candidate' : 'interviewer');
+  const [isHost, setIsHost] = useState(false);
   const [copyCodeSuccess, setCopyCodeSuccess] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [networkIp, setNetworkIp] = useState('');
 
-  useEffect(() => {
-    fetch('/api/network-ip')
-      .then(res => res.json())
-      .then(data => {
-        if (data && data.ip) setNetworkIp(data.ip);
-      })
-      .catch(() => {});
-  }, []);
+  // Server config & status
+  const [peerConfig, setPeerConfig] = useState({
+    loading: true,
+    supported: true,
+    turnConfigured: false,
+    mode: 'embedded'
+  });
+  const [lobbyError, setLobbyError] = useState('');
+  const [joining, setJoining] = useState(false);
+  const [mediaError, setMediaError] = useState('');
+  const [connectionStatus, setConnectionStatus] = useState('idle'); // idle | connecting | waking | connected | reconnecting | disconnected | ended
+  const [rtcState, setRtcState] = useState('new'); // new | connecting | connected | disconnected | failed
+  const [roomNotice, setRoomNotice] = useState('');
 
   // Peers & Socket state
   const [peers, setPeers] = useState([]);
   const [selfSocketId, setSelfSocketId] = useState('');
 
   // Media state
-  const [cameraActive, setCameraActive] = useState(true);
-  const [micActive, setMicActive] = useState(true);
+  const [cameraActive, setCameraActive] = useState(false);
+  const [micActive, setMicActive] = useState(false);
+  const [isScreenSharing, setIsScreenSharing] = useState(false);
 
   // In-Room Panels & Collaboration
   const [activeSideTab, setActiveSideTab] = useState('questions'); // 'questions' | 'scratchpad' | 'chat'
@@ -77,30 +86,125 @@ export default function PeerInterviewPage() {
   const localVideoRef = useRef(null);
   const remoteVideoRef = useRef(null);
   const localStreamRef = useRef(null);
+  const screenStreamRef = useRef(null);
   const pcRef = useRef(null);
-  const isInitiatorRef = useRef(false);
+  const remotePeerIdRef = useRef(null);
+  const iceServersRef = useRef(DEFAULT_ICE_SERVERS);
+  const pendingCandidatesRef = useRef([]);
+  const makingOfferRef = useRef(false);
+  const ignoreOfferRef = useRef(false);
+  const isPoliteRef = useRef(true);
+  const activeRoomRef = useRef('');
+  const wakeTimerRef = useRef(null);
 
-  const leaveRoom = useCallback(() => {
+  const isLocalHost =
+    window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+
+  useEffect(() => {
+    fetch('/api/peer/config', { credentials: 'include' })
+      .then((res) => res.json())
+      .then((data) => {
+        setPeerConfig({
+          loading: false,
+          supported: Boolean(data?.supported),
+          turnConfigured: Boolean(data?.turnConfigured),
+          mode: data?.mode || 'embedded'
+        });
+        if (Array.isArray(data?.iceServers) && data.iceServers.length > 0) {
+          iceServersRef.current = data.iceServers;
+        }
+      })
+      .catch(() => {
+        setPeerConfig({
+          loading: false,
+          supported: false,
+          turnConfigured: false,
+          mode: 'unconfigured'
+        });
+      });
+
+    if (isLocalHost) {
+      fetch('/api/network-ip')
+        .then((res) => res.json())
+        .then((data) => {
+          if (data && data.ip) setNetworkIp(data.ip);
+        })
+        .catch(() => {});
+    }
+  }, [isLocalHost]);
+
+  const stopScreenShareTracks = useCallback(() => {
+    if (screenStreamRef.current) {
+      screenStreamRef.current.getTracks().forEach((t) => t.stop());
+      screenStreamRef.current = null;
+    }
+    setIsScreenSharing(false);
+  }, []);
+
+  const closePeerConnection = useCallback(() => {
     if (pcRef.current) {
-      pcRef.current.close();
+      try {
+        pcRef.current.onicecandidate = null;
+        pcRef.current.ontrack = null;
+        pcRef.current.oniceconnectionstatechange = null;
+        pcRef.current.onconnectionstatechange = null;
+        pcRef.current.onnegotiationneeded = null;
+        pcRef.current.close();
+      } catch {}
       pcRef.current = null;
     }
+    remotePeerIdRef.current = null;
+    pendingCandidatesRef.current = [];
+    makingOfferRef.current = false;
+    ignoreOfferRef.current = false;
+    if (remoteVideoRef.current) {
+      remoteVideoRef.current.srcObject = null;
+    }
+    setRtcState('new');
+  }, []);
+
+  const cleanupSession = useCallback(() => {
+    if (wakeTimerRef.current) {
+      clearTimeout(wakeTimerRef.current);
+      wakeTimerRef.current = null;
+    }
+    stopScreenShareTracks();
+    closePeerConnection();
     if (localStreamRef.current) {
-      localStreamRef.current.getTracks().forEach(t => t.stop());
+      localStreamRef.current.getTracks().forEach((t) => t.stop());
       localStreamRef.current = null;
+    }
+    if (localVideoRef.current) {
+      localVideoRef.current.srcObject = null;
     }
     if (socketRef.current) {
       socketRef.current.disconnect();
       socketRef.current = null;
     }
+    setCameraActive(false);
+    setMicActive(false);
+    setTimerRunning(false);
+  }, [closePeerConnection, stopScreenShareTracks]);
+
+  const leaveRoom = useCallback(() => {
+    cleanupSession();
     setInRoom(false);
     setPeers([]);
-  }, []);
+    setSelfSocketId('');
+    setActiveQuestion(null);
+    setChatMessages([]);
+    setSharedNotes('');
+    setConnectionStatus('idle');
+    setRoomNotice('');
+    setMediaError('');
+    setShowScoreModal(false);
+    setShowInviteModal(false);
+  }, [cleanupSession]);
 
   const fetchQuestions = useCallback(async (track) => {
     try {
       setLoadingQuestions(true);
-      const res = await fetch(`/api/peer/questions?role=${track}&level=intermediate`);
+      const res = await fetch(`/api/peer/questions?role=${encodeURIComponent(track)}&level=intermediate`);
       if (res.ok) {
         const data = await res.json();
         setQuestionBank(data.questions || []);
@@ -112,49 +216,148 @@ export default function PeerInterviewPage() {
     }
   }, []);
 
-  // Load question bank for interviewers
   useEffect(() => {
     fetchQuestions(selectedRoleTrack);
   }, [selectedRoleTrack, fetchQuestions]);
+
+  // Attach local stream whenever video element mounts / updates
+  useEffect(() => {
+    if (inRoom && localVideoRef.current && localStreamRef.current) {
+      if (localVideoRef.current.srcObject !== localStreamRef.current) {
+        localVideoRef.current.srcObject = localStreamRef.current;
+      }
+      localVideoRef.current.play().catch(() => {});
+    }
+  }, [inRoom, cameraActive, isScreenSharing]);
 
   // Timer interval
   useEffect(() => {
     let interval = null;
     if (timerRunning) {
       interval = setInterval(() => {
-        setTimerSeconds(s => s + 1);
+        setTimerSeconds((s) => s + 1);
       }, 1000);
     }
     return () => clearInterval(interval);
   }, [timerRunning]);
 
-  // Clean up WebRTC and socket on unmount
+  // Clean up on unmount
   useEffect(() => {
     return () => {
-      leaveRoom();
+      cleanupSession();
     };
-  }, [leaveRoom]);
+  }, [cleanupSession]);
 
-  const generateRoomCode = () => {
-    const code = 'MOCK-' + Math.random().toString(36).substring(2, 6).toUpperCase();
-    setRoomCode(code);
-  };
+  const flushPendingCandidates = useCallback(async (pc) => {
+    if (!pc.remoteDescription || pendingCandidatesRef.current.length === 0) return;
+    const queued = [...pendingCandidatesRef.current];
+    pendingCandidatesRef.current = [];
+    for (const candidate of queued) {
+      try {
+        await pc.addIceCandidate(new RTCIceCandidate(candidate));
+      } catch (err) {
+        if (!ignoreOfferRef.current) {
+          console.warn('Error flushing ICE candidate:', err);
+        }
+      }
+    }
+  }, []);
 
-  const handleJoinLobby = async (e) => {
-    e.preventDefault();
-    if (!roomCode.trim()) return;
+  const createPeerConnection = useCallback((targetPeerId, shouldOffer) => {
+    if (pcRef.current && remotePeerIdRef.current === targetPeerId) {
+      return pcRef.current;
+    }
 
-    setSearchParams({ room: roomCode.trim().toUpperCase() });
-    setInRoom(true);
+    closePeerConnection();
+    remotePeerIdRef.current = targetPeerId;
+    isPoliteRef.current = !shouldOffer;
 
-    // Start local media
-    await initLocalMedia();
+    const pc = new RTCPeerConnection({ iceServers: iceServersRef.current });
+    pcRef.current = pc;
 
-    // Connect Socket.io
-    initSocket(roomCode.trim().toUpperCase());
-  };
+    // Attach local audio/video tracks (or active screen share video track)
+    if (localStreamRef.current) {
+      const screenVideoTrack = screenStreamRef.current?.getVideoTracks?.()[0];
+      localStreamRef.current.getTracks().forEach((track) => {
+        if (track.kind === 'video' && screenVideoTrack) {
+          pc.addTrack(screenVideoTrack, localStreamRef.current);
+        } else {
+          pc.addTrack(track, localStreamRef.current);
+        }
+      });
+    }
 
-  const initLocalMedia = async () => {
+    pc.ontrack = (event) => {
+      if (remoteVideoRef.current && event.streams && event.streams[0]) {
+        remoteVideoRef.current.srcObject = event.streams[0];
+        remoteVideoRef.current.play().catch(() => {});
+      }
+    };
+
+    pc.onicecandidate = (event) => {
+      if (event.candidate && socketRef.current && remotePeerIdRef.current) {
+        socketRef.current.emit('peer-signal', {
+          to: remotePeerIdRef.current,
+          signal: { candidate: event.candidate.toJSON ? event.candidate.toJSON() : event.candidate }
+        });
+      }
+    };
+
+    pc.oniceconnectionstatechange = () => {
+      const state = pc.iceConnectionState;
+      setRtcState(state);
+      if (state === 'failed') {
+        setRoomNotice('Direct media connection dropped. Attempting ICE recovery...');
+        try {
+          if (typeof pc.restartIce === 'function') pc.restartIce();
+        } catch {}
+      } else if (state === 'connected' || state === 'completed') {
+        setRoomNotice('');
+      }
+    };
+
+    pc.onconnectionstatechange = () => {
+      const state = pc.connectionState;
+      if (state === 'connected' || state === 'connecting' || state === 'disconnected' || state === 'failed') {
+        setRtcState(state);
+      }
+    };
+
+    const sendOffer = async () => {
+      if (!socketRef.current || !remotePeerIdRef.current || pc.signalingState !== 'stable') return;
+      try {
+        makingOfferRef.current = true;
+        const offer = await pc.createOffer();
+        if (pc.signalingState !== 'stable') return;
+        await pc.setLocalDescription(offer);
+        socketRef.current.emit('peer-signal', {
+          to: remotePeerIdRef.current,
+          signal: { type: pc.localDescription.type, sdp: pc.localDescription.sdp }
+        });
+      } catch (err) {
+        console.warn('Negotiation offer error:', err);
+      } finally {
+        makingOfferRef.current = false;
+      }
+    };
+
+    pc.onnegotiationneeded = () => {
+      if (shouldOffer || pc.connectionState === 'connected') {
+        sendOffer();
+      }
+    };
+
+    if (shouldOffer && !localStreamRef.current) {
+      // Ensure signaling handshake still connects even if a user joins without cam/mic.
+      pc.addTransceiver('video', { direction: 'recvonly' });
+      pc.addTransceiver('audio', { direction: 'recvonly' });
+    }
+
+    return pc;
+  }, [closePeerConnection]);
+
+  const initLocalMedia = useCallback(async () => {
+    setMediaError('');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { width: { ideal: 1280 }, height: { ideal: 720 } },
@@ -163,67 +366,163 @@ export default function PeerInterviewPage() {
       localStreamRef.current = stream;
       if (localVideoRef.current) {
         localVideoRef.current.srcObject = stream;
+        localVideoRef.current.play().catch(() => {});
       }
-      setCameraActive(true);
-      setMicActive(true);
+      setCameraActive(stream.getVideoTracks().length > 0);
+      setMicActive(stream.getAudioTracks().length > 0);
     } catch (err) {
-      console.warn('Could not acquire camera/mic stream:', err);
+      // Retry audio-only if camera is unavailable or busy
+      try {
+        const audioOnly = await navigator.mediaDevices.getUserMedia({ video: false, audio: true });
+        localStreamRef.current = audioOnly;
+        setCameraActive(false);
+        setMicActive(audioOnly.getAudioTracks().length > 0);
+        setMediaError('Camera unavailable — joined with microphone only.');
+      } catch {
+        localStreamRef.current = null;
+        setCameraActive(false);
+        setMicActive(false);
+        setMediaError(
+          err?.name === 'NotAllowedError'
+            ? 'Camera/microphone permission denied. You can still use chat, questions, and scratchpad.'
+            : 'No camera or microphone detected. You can still collaborate via chat and scratchpad.'
+        );
+      }
     }
-  };
+  }, []);
 
-  const initSocket = (roomId) => {
-    const socket = io();
+  const connectSignaling = useCallback(({ signalingUrl, token, roomId, selectedRole }) => {
+    setConnectionStatus('connecting');
+    setRoomNotice('');
+
+    if (wakeTimerRef.current) clearTimeout(wakeTimerRef.current);
+    wakeTimerRef.current = setTimeout(() => {
+      setConnectionStatus((prev) => (prev === 'connecting' ? 'waking' : prev));
+    }, 3500);
+
+    const socketOptions = {
+      auth: { token },
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionAttempts: 12,
+      reconnectionDelay: 1500,
+      reconnectionDelayMax: 5000,
+      timeout: 25000
+    };
+
+    const socket = signalingUrl ? io(signalingUrl, socketOptions) : io(socketOptions);
     socketRef.current = socket;
 
     socket.on('connect', () => {
+      if (wakeTimerRef.current) {
+        clearTimeout(wakeTimerRef.current);
+        wakeTimerRef.current = null;
+      }
       setSelfSocketId(socket.id);
-      socket.emit('join-peer-room', {
-        roomId,
-        username: user?.username || 'Peer Candidate',
-        role
-      });
+      setConnectionStatus('connected');
+      setRoomNotice('');
+    });
+
+    socket.on('connect_error', (err) => {
+      const code = err?.data?.code;
+      if (code === 'UNAUTHORIZED' || code === 'ROOM_ENDED') {
+        if (wakeTimerRef.current) clearTimeout(wakeTimerRef.current);
+        setConnectionStatus('ended');
+        setRoomNotice(err.message || 'Could not authenticate with signaling server.');
+        socket.disconnect();
+        return;
+      }
+      setConnectionStatus('waking');
+      setRoomNotice('Connecting to signaling server (free-tier instances can take ~30–60s to wake up)...');
+    });
+
+    socket.on('reconnect_attempt', () => {
+      setConnectionStatus('reconnecting');
+    });
+
+    socket.on('room-error', (payload) => {
+      setRoomNotice(payload?.message || 'Room error occurred.');
+      if (payload?.code === 'ROOM_FULL' || payload?.code === 'ROOM_ENDED') {
+        setConnectionStatus('ended');
+      }
+    });
+
+    socket.on('room-ended', (payload) => {
+      cleanupSession();
+      setConnectionStatus('ended');
+      setRoomNotice(`This interview was ended by ${payload?.endedBy || 'the host'}.`);
     });
 
     socket.on('room-state-init', (state) => {
       setSelfSocketId(state.selfId || socket.id);
       setPeers(state.peers || []);
-      if (state.sharedNotes) setSharedNotes(state.sharedNotes);
+      setIsHost(Boolean(state.isHost));
+      if (typeof state.sharedNotes === 'string') setSharedNotes(state.sharedNotes);
       if (state.activeQuestion) setActiveQuestion(state.activeQuestion);
-      if (state.scorecard) setScorecard(state.scorecard);
+      if (state.scorecard) {
+        setScorecard(state.scorecard);
+        if (state.scorecard.submitted) setShowScoreModal(true);
+      }
+      if (Array.isArray(state.chatHistory)) setChatMessages(state.chatHistory);
 
-      const other = (state.peers || []).find(p => p.id !== state.selfId);
+      const other = (state.peers || []).find((p) => p.id !== (state.selfId || socket.id));
       if (other) {
-        // We are joining an existing peer, initiate WebRTC connection
-        isInitiatorRef.current = true;
-        createPeerConnection(other.id);
+        // Newly joined peer initiates WebRTC offer to existing peer
+        createPeerConnection(other.id, true);
       }
     });
 
     socket.on('peer-joined', ({ peerId, peers: updatedPeers }) => {
       setPeers(updatedPeers || []);
-      // Other peer joined, prepare peer connection
-      createPeerConnection(peerId);
+      if (peerId && peerId !== socket.id) {
+        // Existing peer waits politely for the newcomer's offer
+        createPeerConnection(peerId, false);
+      }
+    });
+
+    socket.on('peer-role-updated', ({ peers: updatedPeers }) => {
+      setPeers(updatedPeers || []);
     });
 
     socket.on('peer-signal', async ({ from, signal }) => {
-      if (!pcRef.current) {
-        createPeerConnection(from);
-      }
-
-      const pc = pcRef.current;
-      if (signal.type === 'offer') {
-        await pc.setRemoteDescription(new RTCSessionDescription(signal));
-        const answer = await pc.createAnswer();
-        await pc.setLocalDescription(answer);
-        socket.emit('peer-signal', { to: from, signal: answer });
-      } else if (signal.type === 'answer') {
-        await pc.setRemoteDescription(new RTCSessionDescription(signal));
-      } else if (signal.candidate) {
-        try {
-          await pc.addIceCandidate(new RTCIceCandidate(signal.candidate));
-        } catch (e) {
-          console.warn('Error adding received ice candidate:', e);
+      try {
+        if (!pcRef.current || remotePeerIdRef.current !== from) {
+          createPeerConnection(from, false);
         }
+        const pc = pcRef.current;
+        if (!pc) return;
+
+        if (signal.type === 'offer' || signal.type === 'answer') {
+          const offerCollision =
+            signal.type === 'offer' && (makingOfferRef.current || pc.signalingState !== 'stable');
+
+          ignoreOfferRef.current = !isPoliteRef.current && offerCollision;
+          if (ignoreOfferRef.current) return;
+
+          await pc.setRemoteDescription(new RTCSessionDescription(signal));
+          await flushPendingCandidates(pc);
+
+          if (signal.type === 'offer') {
+            const answer = await pc.createAnswer();
+            await pc.setLocalDescription(answer);
+            socket.emit('peer-signal', {
+              to: from,
+              signal: { type: pc.localDescription.type, sdp: pc.localDescription.sdp }
+            });
+          }
+        } else if (signal.candidate) {
+          if (pc.remoteDescription) {
+            try {
+              await pc.addIceCandidate(new RTCIceCandidate(signal.candidate));
+            } catch (e) {
+              if (!ignoreOfferRef.current) console.warn('ICE add error:', e);
+            }
+          } else {
+            pendingCandidatesRef.current.push(signal.candidate);
+          }
+        }
+      } catch (err) {
+        console.warn('WebRTC signaling error:', err);
       }
     });
 
@@ -252,65 +551,107 @@ export default function PeerInterviewPage() {
     });
 
     socket.on('receive-chat', (message) => {
-      setChatMessages(prev => [...prev, message]);
+      setChatMessages((prev) => {
+        if (prev.some((m) => m.id === message.id)) return prev;
+        return [...prev, message];
+      });
     });
 
-    socket.on('peer-left', ({ peers: updatedPeers }) => {
+    socket.on('peer-left', ({ peerId, peers: updatedPeers }) => {
       setPeers(updatedPeers || []);
-      setRemotePeerId(null);
-      if (remoteVideoRef.current) {
-        remoteVideoRef.current.srcObject = null;
+      if (!peerId || peerId === remotePeerIdRef.current) {
+        closePeerConnection();
+      }
+      setRoomNotice('Your peer disconnected. Waiting for them to rejoin...');
+    });
+
+    socket.on('disconnect', (reason) => {
+      if (reason !== 'io client disconnect') {
+        setConnectionStatus((prev) => (prev === 'ended' ? 'ended' : 'disconnected'));
       }
     });
+
+    // If room token specifies a role, keep it aligned.
+    if (selectedRole) {
+      activeRoomRef.current = roomId;
+    }
+  }, [cleanupSession, closePeerConnection, createPeerConnection, flushPendingCandidates]);
+
+  const enterAuthenticatedRoom = async (endpoint, targetRoomCode = '') => {
+    setLobbyError('');
+    setJoining(true);
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ role })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || `Failed to enter room (HTTP ${res.status})`);
+      }
+
+      const activeCode = data.roomId || targetRoomCode;
+      setRoomCode(activeCode);
+      setIsHost(Boolean(data.isHost));
+      setRole(data.role || role);
+      setSearchParams({ room: activeCode });
+      setInRoom(true);
+      activeRoomRef.current = activeCode;
+
+      await initLocalMedia();
+      connectSignaling({
+        signalingUrl: data.signalingUrl || '',
+        token: data.token,
+        roomId: activeCode,
+        selectedRole: data.role || role
+      });
+      if (Array.isArray(data.iceServers) && data.iceServers.length > 0) {
+        iceServersRef.current = data.iceServers;
+      }
+    } catch (err) {
+      setLobbyError(err.message || 'Could not enter peer interview room.');
+      setInRoom(false);
+    } finally {
+      setJoining(false);
+    }
   };
 
-  const createPeerConnection = (targetPeerId) => {
-    if (pcRef.current) return pcRef.current;
+  const handleCreateRoom = async () => {
+    await enterAuthenticatedRoom('/api/peer/rooms');
+  };
 
-    const pc = new RTCPeerConnection(ICE_SERVERS);
-    pcRef.current = pc;
-
-    // Attach local tracks
-    if (localStreamRef.current) {
-      localStreamRef.current.getTracks().forEach(track => {
-        pc.addTrack(track, localStreamRef.current);
-      });
+  const handleJoinLobby = async (e) => {
+    e.preventDefault();
+    const cleaned = roomCode.trim().toUpperCase();
+    if (!cleaned) {
+      setLobbyError('Please enter an invite room code or click "Create New Room".');
+      return;
     }
+    await enterAuthenticatedRoom(`/api/peer/rooms/${encodeURIComponent(cleaned)}/join`, cleaned);
+  };
 
-    // Handle remote track
-    pc.ontrack = (event) => {
-      if (remoteVideoRef.current && event.streams && event.streams[0]) {
-        remoteVideoRef.current.srcObject = event.streams[0];
+  const handleEndInterview = async () => {
+    if (!window.confirm('End this interview for both participants? Nobody will be able to rejoin this room.')) {
+      return;
+    }
+    const targetRoom = activeRoomRef.current || roomCode;
+    try {
+      if (socketRef.current) {
+        socketRef.current.emit('end-interview');
       }
-    };
-
-    // Handle ICE candidates
-    pc.onicecandidate = (event) => {
-      if (event.candidate && socketRef.current) {
-        socketRef.current.emit('peer-signal', {
-          to: targetPeerId,
-          signal: { candidate: event.candidate }
+      if (targetRoom) {
+        await fetch(`/api/peer/rooms/${encodeURIComponent(targetRoom)}/end`, {
+          method: 'POST',
+          credentials: 'include'
         });
       }
-    };
-
-    // If initiator, create offer
-    if (isInitiatorRef.current) {
-      pc.onnegotiationneeded = async () => {
-        try {
-          const offer = await pc.createOffer();
-          await pc.setLocalDescription(offer);
-          socketRef.current.emit('peer-signal', {
-            to: targetPeerId,
-            signal: offer
-          });
-        } catch (err) {
-          console.warn('Negotiation error:', err);
-        }
-      };
+    } catch (err) {
+      console.warn('End interview error:', err);
+    } finally {
+      leaveRoom();
     }
-
-    return pc;
   };
 
   const toggleCamera = () => {
@@ -330,6 +671,67 @@ export default function PeerInterviewPage() {
         track.enabled = !track.enabled;
         setMicActive(track.enabled);
       }
+    }
+  };
+
+  const toggleScreenShare = async () => {
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      setMediaError('Screen sharing is not supported in this browser.');
+      return;
+    }
+
+    if (isScreenSharing) {
+      const camTrack = localStreamRef.current?.getVideoTracks?.()[0];
+      const sender = pcRef.current?.getSenders?.().find((s) => s.track && s.track.kind === 'video');
+      if (sender && camTrack) {
+        await sender.replaceTrack(camTrack).catch(() => {});
+      }
+      stopScreenShareTracks();
+      if (localVideoRef.current && localStreamRef.current) {
+        localVideoRef.current.srcObject = localStreamRef.current;
+      }
+      return;
+    }
+
+    try {
+      const displayStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      const screenTrack = displayStream.getVideoTracks()[0];
+      screenStreamRef.current = displayStream;
+
+      const sender = pcRef.current?.getSenders?.().find((s) => s.track && s.track.kind === 'video');
+      if (sender) {
+        await sender.replaceTrack(screenTrack);
+      } else if (pcRef.current) {
+        pcRef.current.addTrack(screenTrack, displayStream);
+      }
+
+      if (localVideoRef.current) {
+        localVideoRef.current.srcObject = displayStream;
+      }
+      setIsScreenSharing(true);
+
+      screenTrack.onended = () => {
+        const camTrack = localStreamRef.current?.getVideoTracks?.()[0];
+        const currentSender = pcRef.current?.getSenders?.().find((s) => s.track && s.track.kind === 'video');
+        if (currentSender && camTrack) {
+          currentSender.replaceTrack(camTrack).catch(() => {});
+        }
+        stopScreenShareTracks();
+        if (localVideoRef.current && localStreamRef.current) {
+          localVideoRef.current.srcObject = localStreamRef.current;
+        }
+      };
+    } catch (err) {
+      if (err?.name !== 'NotAllowedError') {
+        setMediaError('Could not start screen sharing.');
+      }
+    }
+  };
+
+  const handleRoleSwitch = (nextRole) => {
+    setRole(nextRole);
+    if (socketRef.current) {
+      socketRef.current.emit('sync-role', { role: nextRole });
     }
   };
 
@@ -354,7 +756,6 @@ export default function PeerInterviewPage() {
 
     socketRef.current.emit('send-chat', {
       message: {
-        senderName: user?.username || (role === 'interviewer' ? 'Interviewer' : 'Candidate'),
         text: chatInput.trim()
       }
     });
@@ -375,8 +776,8 @@ export default function PeerInterviewPage() {
   };
 
   const handleUpdateScorecard = (field, value) => {
-    setScorecard(prev => {
-      const next = { ...prev };
+    setScorecard((prev) => {
+      const next = { ...prev, scores: { ...prev.scores } };
       if (field in next.scores) {
         next.scores[field] = Number(value);
         const vals = Object.values(next.scores);
@@ -402,17 +803,17 @@ export default function PeerInterviewPage() {
     }
   };
 
+  const getPublicInviteUrl = () => `${window.location.origin}/peer-interview?room=${roomCode}`;
+
   const getNetworkInviteUrl = () => {
-    if (networkIp && networkIp !== '127.0.0.1' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+    if (isLocalHost && networkIp && networkIp !== '127.0.0.1') {
       return `${window.location.protocol}//${networkIp}:${window.location.port || '5173'}/peer-interview?room=${roomCode}`;
     }
-    return `${window.location.origin}/peer-interview?room=${roomCode}`;
+    return getPublicInviteUrl();
   };
 
-  const copyRoomLink = (target = 'network') => {
-    const url = target === 'local'
-      ? `${window.location.origin}/peer-interview?room=${roomCode}`
-      : getNetworkInviteUrl();
+  const copyRoomLink = (target = 'public') => {
+    const url = target === 'network' ? getNetworkInviteUrl() : getPublicInviteUrl();
     navigator.clipboard.writeText(url);
     setCopyCodeSuccess(true);
     setTimeout(() => setCopyCodeSuccess(false), 2200);
@@ -435,17 +836,71 @@ export default function PeerInterviewPage() {
           </div>
           <h1>Live Peer Interview Room</h1>
           <p className="muted">
-            Practice live technical & behavioral interviews with peers, friends, or study partners. Real-time video/audio, synchronized question bank, collaborative coding scratchpad, and live grading scorecard.
+            Practice live technical & behavioral interviews with peers, friends, or study partners. Direct WebRTC video/audio, screen sharing, synchronized question bank, collaborative coding scratchpad, and live grading scorecard.
           </p>
         </div>
+
+        {!peerConfig.loading && !peerConfig.supported && (
+          <div className="alert-banner error" style={{ marginBottom: '20px' }}>
+            <span>
+              ⚠️ Real-time signaling is not configured on this deployment yet. Set <code>SIGNALING_URL</code> and <code>PEER_TOKEN_SECRET</code> in Vercel and deploy the free Render signaling server.
+            </span>
+          </div>
+        )}
+
+        {lobbyError && (
+          <div className="alert-banner error" style={{ marginBottom: '20px' }}>
+            <span>⚠️ {lobbyError}</span>
+          </div>
+        )}
 
         <div className="p2p-lobby-grid">
           {/* CREATE OR JOIN CARD */}
           <div className="panel lobby-card">
-            <h2>Join or Create Room</h2>
+            <h2>Create or Join Room</h2>
             <p className="muted" style={{ marginBottom: '20px' }}>
-              Create a custom room or enter an invite code shared with you.
+              Create a secure invite-only room (max 2 participants, 2-hour expiry) or enter an invite code shared with you.
             </p>
+
+            <div className="form-group" style={{ marginBottom: '18px' }}>
+              <label>Your Initial Role</label>
+              <div className="p2p-role-selector">
+                <label className={`role-pill ${role === 'interviewer' ? 'active' : ''}`}>
+                  <input
+                    type="radio"
+                    name="p2p-role"
+                    value="interviewer"
+                    checked={role === 'interviewer'}
+                    onChange={() => setRole('interviewer')}
+                  />
+                  <span>🧑‍💼 Peer Interviewer</span>
+                </label>
+                <label className={`role-pill ${role === 'candidate' ? 'active' : ''}`}>
+                  <input
+                    type="radio"
+                    name="p2p-role"
+                    value="candidate"
+                    checked={role === 'candidate'}
+                    onChange={() => setRole('candidate')}
+                  />
+                  <span>🎯 Candidate</span>
+                </label>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleCreateRoom}
+              disabled={joining || (!peerConfig.loading && !peerConfig.supported)}
+              className="button primary xl full-width"
+              style={{ marginBottom: '20px' }}
+            >
+              {joining ? 'Creating Secure Room...' : '🚀 Create New Interview Room'}
+            </button>
+
+            <div style={{ textAlign: 'center', fontSize: '12px', color: 'var(--muted)', marginBottom: '16px' }}>
+              — OR JOIN WITH AN INVITE CODE —
+            </div>
 
             <form onSubmit={handleJoinLobby} className="lobby-form">
               <div className="form-group">
@@ -455,49 +910,19 @@ export default function PeerInterviewPage() {
                     type="text"
                     value={roomCode}
                     onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
-                    placeholder="e.g. MOCK-7A2B"
+                    placeholder="e.g. MOCK-7A2B9C4D1E2F"
                     required
                     style={{ textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: '700' }}
                   />
                   <button
-                    type="button"
-                    onClick={generateRoomCode}
+                    type="submit"
+                    disabled={joining || (!peerConfig.loading && !peerConfig.supported)}
                     className="button secondary sm"
                   >
-                    Generate Code
+                    {joining ? 'Joining...' : 'Join Room'}
                   </button>
                 </div>
               </div>
-
-              <div className="form-group" style={{ marginTop: '18px' }}>
-                <label>Your Initial Role</label>
-                <div className="p2p-role-selector">
-                  <label className={`role-pill ${role === 'interviewer' ? 'active' : ''}`}>
-                    <input
-                      type="radio"
-                      name="p2p-role"
-                      value="interviewer"
-                      checked={role === 'interviewer'}
-                      onChange={() => setRole('interviewer')}
-                    />
-                    <span>🧑‍💼 Peer Interviewer</span>
-                  </label>
-                  <label className={`role-pill ${role === 'candidate' ? 'active' : ''}`}>
-                    <input
-                      type="radio"
-                      name="p2p-role"
-                      value="candidate"
-                      checked={role === 'candidate'}
-                      onChange={() => setRole('candidate')}
-                    />
-                    <span>🎯 Candidate</span>
-                  </label>
-                </div>
-              </div>
-
-              <button type="submit" className="button primary xl full-width" style={{ marginTop: '24px' }}>
-                🚀 Enter Live P2P Room
-              </button>
             </form>
           </div>
 
@@ -506,18 +931,23 @@ export default function PeerInterviewPage() {
             <h3>How Peer-to-Peer Mock Works</h3>
             <ul className="guide-features-list">
               <li>
-                <strong>📹 Direct WebRTC Video & Audio:</strong> Low latency, encrypted browser-to-browser streaming without intermediaries.
+                <strong>📹 Direct WebRTC Video, Audio & Screen Share:</strong> Low-latency encrypted browser-to-browser streaming with no video relay costs.
               </li>
               <li>
-                <strong>📋 Synchronized Question Push:</strong> The interviewer browses hundreds of curated tech & behavioral questions and pushes them to the candidate in real-time.
+                <strong>🔐 Token-Secured Invite Rooms:</strong> Each room uses a 48-bit random code, authenticated join tokens, and a strict 2-participant limit.
               </li>
               <li>
-                <strong>💻 Shared Collaborative Scratchpad:</strong> Live co-editing for coding problems, system architecture notes, or STAR bullet points.
+                <strong>📋 Synchronized Question Push:</strong> Browse curated technical & behavioral questions and push them to your partner in real time.
               </li>
               <li>
-                <strong>⭐ Live Scorecard & Feedback:</strong> Grade technical depth, communication, and problem-solving to generate an instant post-interview peer report.
+                <strong>💻 Shared Scratchpad & Scorecard:</strong> Collaborate on code/notes, chat live, control the synced timer, and submit structured feedback.
               </li>
             </ul>
+            {!peerConfig.loading && !peerConfig.turnConfigured && (
+              <p className="muted" style={{ fontSize: '12px', marginTop: '14px' }}>
+                Note: Uses free public STUN servers. Most home, mobile, and Wi-Fi networks connect directly; some strict corporate firewalls may require optional TURN credentials.
+              </p>
+            )}
           </div>
         </div>
       </div>
@@ -525,7 +955,17 @@ export default function PeerInterviewPage() {
   }
 
   // ── IN-ROOM VIEW ───────────────────────────────────────────────────────────
-  const otherPeer = peers.find(p => p.id !== selfSocketId);
+  const otherPeer = peers.find((p) => p.id !== selfSocketId);
+
+  const statusLabel = (() => {
+    if (connectionStatus === 'ended') return 'Room Ended';
+    if (connectionStatus === 'waking') return 'Waking signaling server...';
+    if (connectionStatus === 'reconnecting') return 'Reconnecting...';
+    if (connectionStatus === 'connecting') return 'Connecting...';
+    if (otherPeer && rtcState === 'connected') return `Connected: ${otherPeer.username}`;
+    if (otherPeer) return `Connecting media: ${otherPeer.username}`;
+    return 'Waiting for peer...';
+  })();
 
   return (
     <div className="p2p-room-container">
@@ -538,7 +978,7 @@ export default function PeerInterviewPage() {
             <strong>{roomCode}</strong>
             <button
               type="button"
-              onClick={copyRoomLink}
+              onClick={() => copyRoomLink('public')}
               className="p2p-copy-btn"
               title="Copy invite link to share with peer"
             >
@@ -549,7 +989,7 @@ export default function PeerInterviewPage() {
               onClick={() => setShowInviteModal(true)}
               className="p2p-copy-btn"
               style={{ background: '#10b981', color: '#ffffff', fontWeight: 700 }}
-              title="Invite instructions for other computers"
+              title="Invite instructions"
             >
               👥 Invite
             </button>
@@ -579,20 +1019,20 @@ export default function PeerInterviewPage() {
         <div className="p2p-top-right">
           <div className="peer-status-pill">
             <span className={`status-dot ${otherPeer ? 'online' : 'waiting'}`} />
-            <span>{otherPeer ? `Connected: ${otherPeer.username}` : 'Waiting for peer...'}</span>
+            <span>{statusLabel}</span>
           </div>
 
           <div className="p2p-role-switch">
             <button
               type="button"
-              onClick={() => setRole('interviewer')}
+              onClick={() => handleRoleSwitch('interviewer')}
               className={`role-switch-btn ${role === 'interviewer' ? 'active' : ''}`}
             >
               Interviewer
             </button>
             <button
               type="button"
-              onClick={() => setRole('candidate')}
+              onClick={() => handleRoleSwitch('candidate')}
               className={`role-switch-btn ${role === 'candidate' ? 'active' : ''}`}
             >
               Candidate
@@ -601,12 +1041,24 @@ export default function PeerInterviewPage() {
 
           <ThemeToggle className="p2p-theme-toggle" />
 
-          <button type="button" onClick={leaveRoom} className="room-exit-btn" title="Leave room">
+          {isHost && (
+            <button type="button" onClick={handleEndInterview} className="room-exit-btn" title="End interview for everyone">
+              <span>End</span>
+            </button>
+          )}
+
+          <button type="button" onClick={leaveRoom} className="room-exit-btn" title="Leave room (you can rejoin)">
             <PhoneOffIcon size={14} />
             <span>Leave</span>
           </button>
         </div>
       </header>
+
+      {(roomNotice || mediaError) && (
+        <div className="alert-banner error" style={{ margin: '10px 16px 0 16px', padding: '8px 14px', fontSize: '13px' }}>
+          <span>{roomNotice || mediaError}</span>
+        </div>
+      )}
 
       {/* MAIN BODY: VIDEO FEEDS + WORKSPACE */}
       <div className="p2p-body">
@@ -623,12 +1075,12 @@ export default function PeerInterviewPage() {
             {!otherPeer && (
               <div className="p2p-waiting-overlay">
                 <div className="spinner"></div>
-                <p>Waiting for peer to connect...</p>
+                <p>{connectionStatus === 'waking' ? 'Waking up signaling server...' : 'Waiting for peer to connect...'}</p>
                 <span className="muted" style={{ fontSize: '12px' }}>Share code <strong>{roomCode}</strong> with your partner</span>
               </div>
             )}
             <div className="video-tag remote-tag">
-              {otherPeer ? otherPeer.username : 'Peer (Awaiting connection)'}
+              {otherPeer ? `${otherPeer.username} · ${otherPeer.role}` : 'Peer (Awaiting connection)'}
             </div>
           </div>
 
@@ -640,19 +1092,19 @@ export default function PeerInterviewPage() {
               playsInline
               muted
               className="p2p-video-stream"
-              style={{ display: cameraActive ? 'block' : 'none' }}
+              style={{ display: cameraActive || isScreenSharing ? 'block' : 'none' }}
             />
-            {!cameraActive && (
+            {!cameraActive && !isScreenSharing && (
               <div className="p2p-cam-off-overlay">
                 <CameraOffIcon size={32} style={{ color: 'rgba(255, 255, 255, 0.4)', marginBottom: '6px' }} />
                 <span>Camera Off</span>
               </div>
             )}
             <div className="video-tag local-tag">
-              You ({user?.username}) · {role}
+              You ({user?.username}) · {role}{isScreenSharing ? ' · Sharing Screen' : ''}
             </div>
 
-            {/* In-tile media controls (Modern SVGs) */}
+            {/* In-tile media controls */}
             <div className="p2p-media-actions">
               <button
                 type="button"
@@ -670,6 +1122,14 @@ export default function PeerInterviewPage() {
               >
                 {micActive ? <MicIcon size={16} /> : <MicOffIcon size={16} />}
               </button>
+              <button
+                type="button"
+                onClick={toggleScreenShare}
+                className={`p2p-media-btn ${isScreenSharing ? 'active' : ''}`}
+                title={isScreenSharing ? 'Stop Sharing Screen' : 'Share Screen'}
+              >
+                <ScreenShareIcon size={16} />
+              </button>
             </div>
           </div>
         </div>
@@ -681,7 +1141,7 @@ export default function PeerInterviewPage() {
             <div className="active-q-header">
               <span className="eyebrow">Active Interview Question</span>
               {activeQuestion && (
-                <span className="q-cat-tag">{activeQuestion.category} · {activeQuestion.role}</span>
+                <span className="q-cat-tag">{activeQuestion.category}{activeQuestion.role ? ` · ${activeQuestion.role}` : ''}</span>
               )}
             </div>
             {activeQuestion ? (
@@ -843,7 +1303,6 @@ export default function PeerInterviewPage() {
                   </div>
                 </div>
               ) : (
-                /* CANDIDATE VIEW */
                 <div className="candidate-console-panel">
                   <h3>Candidate Evaluation Dashboard</h3>
                   <p className="muted">
@@ -889,7 +1348,7 @@ export default function PeerInterviewPage() {
                 {chatMessages.length === 0 ? (
                   <p className="empty-chat-hint">No messages yet. Send links, code snippets, or notes here.</p>
                 ) : (
-                  chatMessages.map(msg => (
+                  chatMessages.map((msg) => (
                     <div
                       key={msg.id}
                       className={`p2p-chat-msg ${msg.senderId === selfSocketId ? 'self' : 'peer'}`}
@@ -972,19 +1431,19 @@ export default function PeerInterviewPage() {
                 onClick={leaveRoom}
                 className="button primary sm"
               >
-                Exit to Dashboard
+                Exit to Lobby
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* INVITE CANDIDATE MODAL */}
+      {/* INVITE MODAL */}
       {showInviteModal && (
         <div className="p2p-modal-overlay" onClick={() => setShowInviteModal(false)}>
-          <div className="p2p-score-modal panel" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '560px' }}>
+          <div className="p2p-score-modal panel" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '540px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-              <h3 style={{ margin: 0, fontSize: '18px' }}>👥 Invite Candidate / Friend</h3>
+              <h3 style={{ margin: 0, fontSize: '18px' }}>👥 Invite Peer to Room</h3>
               <button
                 type="button"
                 onClick={() => setShowInviteModal(false)}
@@ -995,86 +1454,64 @@ export default function PeerInterviewPage() {
               </button>
             </div>
 
-            <p className="muted" style={{ fontSize: '13px', marginBottom: '18px' }}>
-              Share your room code or direct link with your friend so they can join this live face-to-face interview session.
+            <p className="muted" style={{ fontSize: '13px', marginBottom: '16px' }}>
+              Share this private link or room code. Only 2 participants are allowed per room (expires after 2 hours).
             </p>
 
-            {/* ROOM CODE DISPLAY */}
             <div style={{ background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.3)', borderRadius: '8px', padding: '14px', textAlign: 'center', marginBottom: '18px' }}>
               <span style={{ fontSize: '11px', textTransform: 'uppercase', color: '#10b981', fontWeight: 700, letterSpacing: '0.05em' }}>
-                Your Room Code
+                Room Code
               </span>
-              <div style={{ fontSize: '26px', fontWeight: 800, letterSpacing: '0.08em', marginTop: '4px', color: '#10b981' }}>
+              <div style={{ fontSize: '22px', fontWeight: 800, letterSpacing: '0.06em', marginTop: '4px', color: '#10b981' }}>
                 {roomCode}
               </div>
             </div>
 
-            {/* DUAL INVITE LINKS */}
-            <div style={{ marginBottom: '16px' }}>
+            <div style={{ marginBottom: '14px' }}>
               <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#10b981', marginBottom: '4px' }}>
-                👉 1. Link For Friend's Computer / Other Device (Wi-Fi)
-              </label>
-              <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
-                <input
-                  type="text"
-                  readOnly
-                  value={getNetworkInviteUrl()}
-                  style={{ flex: 1, padding: '8px 12px', fontSize: '13px', borderRadius: '6px', fontWeight: 600 }}
-                />
-                <button
-                  type="button"
-                  onClick={() => copyRoomLink('network')}
-                  className="button primary sm"
-                >
-                  {copyCodeSuccess ? '✓ Copied!' : '📋 Copy for Friend'}
-                </button>
-              </div>
-
-              <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--muted)', marginBottom: '4px' }}>
-                💻 2. Link For This PC (Incognito / 2nd Window Test)
+                Shareable Invite Link
               </label>
               <div style={{ display: 'flex', gap: '8px' }}>
                 <input
                   type="text"
                   readOnly
-                  value={`${window.location.origin}/peer-interview?room=${roomCode}`}
-                  style={{ flex: 1, padding: '8px 12px', fontSize: '13px', borderRadius: '6px' }}
+                  value={getPublicInviteUrl()}
+                  style={{ flex: 1, padding: '8px 12px', fontSize: '13px', borderRadius: '6px', fontWeight: 600 }}
                 />
                 <button
                   type="button"
-                  onClick={() => copyRoomLink('local')}
-                  className="button secondary sm"
+                  onClick={() => copyRoomLink('public')}
+                  className="button primary sm"
                 >
-                  📋 Copy Local
+                  {copyCodeSuccess ? '✓ Copied!' : '📋 Copy Link'}
                 </button>
               </div>
             </div>
 
-            {/* THREE SHARING SCENARIOS GUIDE */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '12px' }}>
-              <div style={{ padding: '10px 12px', background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.25)', borderRadius: '6px' }}>
-                <strong style={{ color: '#10b981' }}>📶 Friend on Same Wi-Fi / Hotspot:</strong>
-                <p style={{ margin: '3px 0 0 0', color: 'var(--ink)' }}>
-                  Send them Link #1 above (<strong>{getNetworkInviteUrl()}</strong>). It opens directly on their laptop or mobile phone!
-                </p>
+            {isLocalHost && networkIp && networkIp !== '127.0.0.1' && (
+              <div style={{ marginBottom: '14px' }}>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--muted)', marginBottom: '4px' }}>
+                  Local Wi-Fi Link (Dev Only)
+                </label>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <input
+                    type="text"
+                    readOnly
+                    value={getNetworkInviteUrl()}
+                    style={{ flex: 1, padding: '8px 12px', fontSize: '13px', borderRadius: '6px' }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => copyRoomLink('network')}
+                    className="button secondary sm"
+                  >
+                    📋 Copy LAN
+                  </button>
+                </div>
               </div>
+            )}
 
-              <div style={{ padding: '10px 12px', background: 'rgba(255, 255, 255, 0.04)', borderRadius: '6px' }}>
-                <strong>🌐 Friend on Another Network / City (Over Internet):</strong>
-                <p className="muted" style={{ margin: '3px 0 0 0' }}>
-                  Run <code>npm run tunnel</code> in your terminal to get a public <strong>https://</strong> link that works on any phone, Mac, or Windows PC anywhere in the world!
-                </p>
-              </div>
-
-              <div style={{ padding: '10px 12px', background: 'rgba(255, 255, 255, 0.04)', borderRadius: '6px' }}>
-                <strong>💻 Testing on Your Own PC:</strong>
-                <p className="muted" style={{ margin: '3px 0 0 0' }}>
-                  Open an <strong>Incognito Window</strong>, paste Link #2, choose <em>Candidate</em>, and click Enter!
-                </p>
-              </div>
-            </div>
-
-            <div style={{ marginTop: '20px', textAlign: 'right' }}>
+            <div style={{ marginTop: '18px', textAlign: 'right' }}>
               <button
                 type="button"
                 onClick={() => setShowInviteModal(false)}

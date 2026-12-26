@@ -16,11 +16,22 @@ const multer                                          = require('multer');
 
 const {
   connectDB,
+  getDB,
   getClientPromise,
   getDbName,
   isDatabaseConfigured
 }                                                     = require('./src/db');
 const { isGeminiConfigured, AiServiceError }          = require('./src/geminiClient');
+const {
+  PEER_TOKEN_TTL_SECONDS,
+  isPeerTokenSecretConfigured,
+  getPeerTokenSecret,
+  generateRoomCode,
+  normalizeRoomCode,
+  isValidRoomCode,
+  signPeerToken
+}                                                     = require('./src/peerToken');
+const { attachPeerSignaling }                         = require('./src/peerSignaling');
 const { getQuestions }                                = require('./src/questionBank');
 const { evaluateAnswer }                              = require('./src/evaluator');
 const { saveInterview, findInterviewById,
@@ -34,6 +45,61 @@ const { generateResumeInterview }                     = require('./src/resumeGen
 const isVercel     = Boolean(process.env.VERCEL);
 const isProduction = process.env.NODE_ENV === 'production' || isVercel;
 const PORT         = process.env.PORT || 3000;
+
+function getSignalingUrl() {
+  return String(process.env.SIGNALING_URL || '').trim().replace(/\/$/, '');
+}
+
+function getIceServersConfig() {
+  const iceServers = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun2.l.google.com:19302' }
+  ];
+
+  const turnUrlsRaw = String(process.env.TURN_URLS || '').trim();
+  const turnUsername = String(process.env.TURN_USERNAME || '').trim();
+  const turnCredential = String(process.env.TURN_CREDENTIAL || '').trim();
+  if (turnUrlsRaw && turnUsername && turnCredential) {
+    const urls = turnUrlsRaw.split(',').map((u) => u.trim()).filter(Boolean);
+    if (urls.length > 0) {
+      iceServers.push({
+        urls: urls.length === 1 ? urls[0] : urls,
+        username: turnUsername,
+        credential: turnCredential
+      });
+    }
+  }
+  return iceServers;
+}
+
+function getPeerRealtimeStatus() {
+  const signalingUrl = getSignalingUrl();
+  const tokenConfigured = isPeerTokenSecretConfigured();
+  const signalingConfigured = !isVercel || Boolean(signalingUrl);
+  const supported = !isVercel || (Boolean(signalingUrl) && tokenConfigured);
+  return {
+    supported,
+    mode: isVercel ? (signalingUrl ? 'external-signaling' : 'unconfigured') : 'embedded',
+    signalingConfigured,
+    tokenConfigured,
+    turnConfigured: Boolean(String(process.env.TURN_URLS || '').trim())
+  };
+}
+
+// Per-user room creation limiter (max 10 rooms per 10 minutes per userId)
+const roomCreationBuckets = new Map();
+function allowRoomCreation(userId) {
+  const now = Date.now();
+  const windowMs = 10 * 60 * 1000;
+  let entry = roomCreationBuckets.get(userId);
+  if (!entry || now >= entry.resetAt) {
+    entry = { count: 0, resetAt: now + windowMs };
+    roomCreationBuckets.set(userId, entry);
+  }
+  entry.count += 1;
+  return entry.count <= 10;
+}
 
 const PLACEHOLDER_SECRET_PATTERNS = [
   /^replace[_-]/i,
@@ -168,9 +234,7 @@ app.get('/api/health', async (req, res) => {
       googleAuth: {
         configured: googleAuthConfigured
       },
-      realtimePeerRooms: {
-        supported: !isVercel
-      }
+      realtimePeerRooms: getPeerRealtimeStatus()
     }
   });
 });
@@ -197,6 +261,15 @@ app.get('/api/peer/questions', (req, res) => {
   const level = req.query.level || 'fresher';
   const questions = getQuestions({ role, level, count: 20 });
   res.json({ questions });
+});
+
+app.get('/api/peer/config', (req, res) => {
+  const status = getPeerRealtimeStatus();
+  res.json({
+    ...status,
+    signalingUrl: isVercel ? getSignalingUrl() : '',
+    iceServers: getIceServersConfig()
+  });
 });
 
 app.get('/api/network-ip', (req, res) => {
@@ -751,6 +824,179 @@ app.get('/api/result/:id', requireAuth, async (req, res, next) => {
   }
 });
 
+// ── Authenticated Peer Interview Rooms (Token-Minting + Metadata) ───────────
+app.post('/api/peer/rooms', requireAuth, async (req, res, next) => {
+  try {
+    const status = getPeerRealtimeStatus();
+    if (!status.supported) {
+      return res.status(503).json({
+        error: 'Real-time peer signaling is not configured on this deployment yet. Configure SIGNALING_URL and PEER_TOKEN_SECRET.',
+        code: 'PEER_SIGNALING_NOT_CONFIGURED'
+      });
+    }
+
+    if (!allowRoomCreation(req.session.userId)) {
+      return res.status(429).json({
+        error: 'Too many rooms created recently. Please wait a few minutes before creating another room.',
+        code: 'RATE_LIMITED'
+      });
+    }
+
+    const role = req.body.role === 'candidate' ? 'candidate' : 'interviewer';
+    const roomId = generateRoomCode();
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + PEER_TOKEN_TTL_SECONDS * 1000);
+
+    const col = getDB().collection('peer_rooms');
+    await col.insertOne({
+      roomId,
+      hostUserId: req.session.userId,
+      hostUsername: req.session.userName,
+      participantUserIds: [req.session.userId],
+      maxParticipants: 2,
+      status: 'open',
+      createdAt: now,
+      expiresAt
+    });
+
+    const token = signPeerToken({
+      roomId,
+      userId: req.session.userId,
+      username: req.session.userName,
+      role,
+      isHost: true
+    });
+
+    await saveSession(req);
+    return res.status(201).json({
+      roomId,
+      token,
+      signalingUrl: isVercel ? getSignalingUrl() : '',
+      iceServers: getIceServersConfig(),
+      role,
+      isHost: true,
+      expiresAt: expiresAt.toISOString()
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post('/api/peer/rooms/:roomId/join', requireAuth, async (req, res, next) => {
+  try {
+    const status = getPeerRealtimeStatus();
+    if (!status.supported) {
+      return res.status(503).json({
+        error: 'Real-time peer signaling is not configured on this deployment yet. Configure SIGNALING_URL and PEER_TOKEN_SECRET.',
+        code: 'PEER_SIGNALING_NOT_CONFIGURED'
+      });
+    }
+
+    const roomId = normalizeRoomCode(req.params.roomId);
+    if (!isValidRoomCode(roomId)) {
+      return res.status(400).json({
+        error: 'Invalid room code format.',
+        code: 'INVALID_ROOM_CODE'
+      });
+    }
+
+    const col = getDB().collection('peer_rooms');
+    const room = await col.findOne({ roomId });
+    if (!room) {
+      return res.status(404).json({
+        error: 'Interview room not found or has expired. Ask your partner for a fresh invite link.',
+        code: 'ROOM_NOT_FOUND'
+      });
+    }
+
+    if (room.status === 'ended') {
+      return res.status(410).json({
+        error: 'This interview room has already ended.',
+        code: 'ROOM_ENDED'
+      });
+    }
+
+    if (room.expiresAt && new Date(room.expiresAt).getTime() <= Date.now()) {
+      return res.status(410).json({
+        error: 'This interview room has expired.',
+        code: 'ROOM_EXPIRED'
+      });
+    }
+
+    const userId = req.session.userId;
+    const isHost = room.hostUserId === userId;
+    const existingParticipants = Array.isArray(room.participantUserIds) ? room.participantUserIds : [];
+    const alreadyMember = existingParticipants.includes(userId);
+
+    if (!alreadyMember && existingParticipants.length >= (room.maxParticipants || 2)) {
+      return res.status(403).json({
+        error: 'This interview room is restricted to its 2 assigned participants.',
+        code: 'ROOM_FULL'
+      });
+    }
+
+    if (!alreadyMember) {
+      await col.updateOne(
+        { roomId },
+        { $addToSet: { participantUserIds: userId } }
+      );
+    }
+
+    const role = req.body.role === 'interviewer' || req.body.role === 'candidate'
+      ? req.body.role
+      : (isHost ? 'interviewer' : 'candidate');
+
+    const token = signPeerToken({
+      roomId,
+      userId,
+      username: req.session.userName,
+      role,
+      isHost
+    });
+
+    await saveSession(req);
+    return res.json({
+      roomId,
+      token,
+      signalingUrl: isVercel ? getSignalingUrl() : '',
+      iceServers: getIceServersConfig(),
+      role,
+      isHost,
+      expiresAt: room.expiresAt instanceof Date ? room.expiresAt.toISOString() : room.expiresAt
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post('/api/peer/rooms/:roomId/end', requireAuth, async (req, res, next) => {
+  try {
+    const roomId = normalizeRoomCode(req.params.roomId);
+    if (!isValidRoomCode(roomId)) {
+      return res.status(400).json({ error: 'Invalid room code format.', code: 'INVALID_ROOM_CODE' });
+    }
+
+    const col = getDB().collection('peer_rooms');
+    const room = await col.findOne({ roomId });
+    if (!room) {
+      return res.status(404).json({ error: 'Interview room not found.', code: 'ROOM_NOT_FOUND' });
+    }
+
+    if (room.hostUserId !== req.session.userId) {
+      return res.status(403).json({ error: 'Only the room host can end the interview.', code: 'FORBIDDEN' });
+    }
+
+    await col.updateOne(
+      { roomId },
+      { $set: { status: 'ended', endedAt: new Date() } }
+    );
+
+    return res.json({ success: true, roomId });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 // Unknown API routes return JSON 404
 app.use('/api', (req, res) => {
   res.status(404).json({ error: 'API endpoint not found' });
@@ -794,142 +1040,14 @@ app.use((err, req, res, _next) => {
   return res.status(statusCode).json(payload);
 });
 
-// ── Standalone HTTP Server + Socket.io Peer Signaling ───────────────────────
-function attachSocketIO(httpServer) {
-  const { Server } = require('socket.io');
-  const allowedOrigins = Array.from(getAllowedOrigins());
-  const io = new Server(httpServer, {
-    cors: {
-      origin: isProduction ? allowedOrigins : '*',
-      credentials: true
-    }
-  });
-
-  const peerRooms = new Map(); // roomId -> { participants, sharedNotes, activeQuestion, scorecard }
-
-  io.on('connection', (socket) => {
-    let joinedRoomId = null;
-
-    socket.on('join-peer-room', ({ roomId, username, role }) => {
-      if (!roomId) return;
-      joinedRoomId = roomId;
-      socket.join(roomId);
-
-      if (!peerRooms.has(roomId)) {
-        peerRooms.set(roomId, {
-          participants: new Map(),
-          sharedNotes: '// Collaborative Interview Notes / Code Scratchpad\n// Type here to collaborate in real-time with your peer interviewer/candidate.\n',
-          activeQuestion: null,
-          scorecard: {
-            scores: { technical: 0, communication: 0, problemSolving: 0 },
-            overallScore: 0,
-            strengths: '',
-            improvements: '',
-            verdict: 'In Progress',
-            submitted: false
-          }
-        });
-      }
-
-      const room = peerRooms.get(roomId);
-      room.participants.set(socket.id, {
-        id: socket.id,
-        username: username || 'Anonymous Peer',
-        role: role || 'peer',
-        joinedAt: Date.now()
-      });
-
-      const peersList = Array.from(room.participants.values());
-
-      socket.emit('room-state-init', {
-        selfId: socket.id,
-        peers: peersList,
-        sharedNotes: room.sharedNotes,
-        activeQuestion: room.activeQuestion,
-        scorecard: room.scorecard
-      });
-
-      socket.to(roomId).emit('peer-joined', {
-        peerId: socket.id,
-        username: username || 'Anonymous Peer',
-        role: role || 'peer',
-        peers: peersList
-      });
-    });
-
-    socket.on('peer-signal', ({ to, signal }) => {
-      if (to) {
-        io.to(to).emit('peer-signal', {
-          from: socket.id,
-          signal
-        });
-      }
-    });
-
-    socket.on('sync-question', ({ question }) => {
-      if (joinedRoomId && peerRooms.has(joinedRoomId)) {
-        const room = peerRooms.get(joinedRoomId);
-        room.activeQuestion = question;
-        io.to(joinedRoomId).emit('sync-question', { question });
-      }
-    });
-
-    socket.on('sync-notes', ({ notes }) => {
-      if (joinedRoomId && peerRooms.has(joinedRoomId)) {
-        const room = peerRooms.get(joinedRoomId);
-        room.sharedNotes = notes;
-        socket.to(joinedRoomId).emit('sync-notes', { notes });
-      }
-    });
-
-    socket.on('sync-scorecard', ({ scorecard }) => {
-      if (joinedRoomId && peerRooms.has(joinedRoomId)) {
-        const room = peerRooms.get(joinedRoomId);
-        room.scorecard = scorecard;
-        io.to(joinedRoomId).emit('sync-scorecard', { scorecard });
-      }
-    });
-
-    socket.on('sync-timer', ({ action, duration }) => {
-      if (joinedRoomId) {
-        io.to(joinedRoomId).emit('sync-timer', { action, duration, timestamp: Date.now() });
-      }
-    });
-
-    socket.on('send-chat', ({ message }) => {
-      if (joinedRoomId) {
-        io.to(joinedRoomId).emit('receive-chat', {
-          id: crypto.randomUUID(),
-          senderId: socket.id,
-          senderName: message?.senderName || 'Peer',
-          text: message?.text || '',
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-        });
-      }
-    });
-
-    socket.on('disconnect', () => {
-      if (joinedRoomId && peerRooms.has(joinedRoomId)) {
-        const room = peerRooms.get(joinedRoomId);
-        room.participants.delete(socket.id);
-        socket.to(joinedRoomId).emit('peer-left', {
-          peerId: socket.id,
-          peers: Array.from(room.participants.values())
-        });
-
-        if (room.participants.size === 0) {
-          peerRooms.delete(joinedRoomId);
-        }
-      }
-    });
-  });
-
-  return io;
-}
-
+// ── Standalone HTTP Server + Shared Socket.IO Peer Signaling ────────────────
 if (require.main === module && !isVercel) {
   const server = http.createServer(app);
-  attachSocketIO(server);
+  attachPeerSignaling(server, {
+    allowedOrigins: Array.from(getAllowedOrigins()),
+    getTokenSecret: getPeerTokenSecret,
+    isProduction
+  });
 
   connectDB()
     .then(() => {

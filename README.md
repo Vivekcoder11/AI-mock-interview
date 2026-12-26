@@ -136,9 +136,21 @@ ai-mock-interview-platform/
 - `GET  /api/network-ip` — Return host LAN IPv4 for local network peer invites
 
 ### Socket.io Events (Peer Rooms)
-- `join-peer-room` / `room-state-init` — Join room & hydrate existing state
-- `peer-signal` — Relay WebRTC SDP offers, answers & ICE candidates
-- `sync-question`, `sync-notes`, `sync-scorecard`, `sync-timer`, `send-chat` — Real-time room synchronization
+- Authenticated handshake via HMAC-SHA256 join token (`auth: { token }`) issued by `POST /api/peer/rooms` or `POST /api/peer/rooms/:roomId/join`
+- `room-state-init`, `peer-joined`, `peer-left`, `peer-role-updated` — Presence & late-joiner state hydration (strictly max 2 participants per room)
+- `peer-signal` — Relay WebRTC SDP offers, answers & ICE candidates (with client-side ICE queuing & ICE restart recovery)
+- `sync-question`, `sync-notes`, `sync-scorecard`, `sync-timer`, `sync-role`, `send-chat` — Real-time room synchronization
+- `end-interview` / `room-ended` — Host-only interview termination (blocks rejoin)
+
+### Free Production Signaling Architecture (Vercel + Render)
+Vercel Serverless Functions cannot hold persistent WebSocket connections, so production peer-to-peer rooms use a **$0/month, no-credit-card** hybrid setup:
+- **Vercel** hosts the React SPA, REST API, MongoDB Atlas persistence, Gemini AI, and issues short-lived HMAC-SHA256 room join tokens (`PEER_TOKEN_SECRET`).
+- **Render Free Web Service** (`render.yaml` → `signaling-server/index.js`) hosts the lightweight stateless Socket.IO signaling server with **zero database or AI secrets**.
+- **Video, audio, and screen share** travel directly peer-to-peer over encrypted WebRTC (`STUN`, plus optional `TURN_*` env vars).
+
+**Free-tier limitations to know:**
+- Render Free instances spin down after 15 minutes of inactivity; the first connection after sleep takes ~30–60 seconds to wake up (the UI shows a waking-up indicator and retries automatically).
+- Public STUN servers connect most home, Wi-Fi, and mobile networks directly; strict corporate/symmetric NAT firewalls may require optional TURN relay credentials (`TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL`).
 
 ---
 

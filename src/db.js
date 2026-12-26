@@ -94,6 +94,10 @@ async function connectDB() {
     await db.collection('interviews').createIndex({ userId: 1, completedAt: -1 });
     await db.collection('interviews').createIndex({ id: 1 }, { unique: true });
 
+    // peer_rooms: fast lookup + automatic MongoDB TTL expiration
+    await db.collection('peer_rooms').createIndex({ roomId: 1 }, { unique: true });
+    await db.collection('peer_rooms').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
     _db = db;
     console.log(`MongoDB connected -> ${dbName}`);
     return _db;
